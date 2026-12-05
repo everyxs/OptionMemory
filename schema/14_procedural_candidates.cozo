@@ -1,0 +1,27 @@
+# 14_procedural_candidates.cozo — Stage A governed procedural candidate intake (spec 0.5.0)
+# A row here is a proposal only (approval_ref=null, package_hash=null initially), never an approved or executable Option.
+# candidate_kind: concrete_option | trajectory_policy
+# source_kind:    markdown | skill | csv | jsonl | trajectory
+# status:         proposed | approved | registered | rejected | evaluating | dormant
+# evidence_mode:  real | simulated | sidecar
+
+:create procedural_candidates {candidate_id: String =>
+    candidate_kind: String,
+    source_kind: String,
+    source_ref: String,
+    task_signature: Json,
+    proposed_subtask: Json,
+    proposed_option: Json,
+    proposed_model: Json,
+    package_ref: String,
+    package_hash: String?,
+    approval_ref: String?,
+    status: String,
+    evidence_mode: String,
+    idempotency_key: String,
+    created_at: Float,
+    updated_at: Float}
+
+::index create procedural_candidates:status_idx {status}
+
+::index create procedural_candidates:idempotency_idx {idempotency_key}
