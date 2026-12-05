@@ -38,7 +38,7 @@ No acceptance pass token (`STAGE_A_LIFECYCLE_PASS`, `STAGE_A_LEARNING_PASS`), pr
 
 ## 3. General Governed Skill Lifecycle vs. Hardness-Specific Settlement
 
-**Decision:** General Stage A procedural candidates follow a unified governed lifecycle (`proposed -> approved -> evaluating -> registered -> active_release / probation / dormant / rejected`) rather than hardness-specific transient settlement alone.
+**Decision:** General Stage A procedural candidates follow a unified governed lifecycle rather than hardness-specific transient settlement alone. The release path is `proposed -> approved -> evaluating -> registered/probation -> settled -> active_release`; `rejected` and `dormant` are governed non-release outcomes, not pre-probation release states.
 
 | Dimension | Hardness-Specific Settlement (Existing) | Governed Procedural Lifecycle (Stage A) |
 |---|---|---|
@@ -208,6 +208,13 @@ Resolved **OBS-ADR-01 through OBS-ADR-08** decisions (incorporating concrete tra
   - Prompt-injection patterns or schema violations in NL inputs/outputs fail/block cleanly without self-certification.
   - **No direct NL-to-tool execution:** NL output cannot invoke tools or mutate code/state directly. Every downstream tool or code action requires a separate authorized `planner_decision.execute(option_id)` against a registered implementation-backed Option.
 
+### 9.2.1 Untrusted Implementation Security and Host Permissions
+
+- `package_hash` proves implementation identity/integrity, not safety, correctness, or certification. Approval grants authorization within a stated scope and does not replace code review or independent evaluation.
+- Candidate implementation code remains untrusted until the applicable review and gates pass. Execution requires sandboxing or an equivalent isolation boundary, least-privilege mandates, controlled effects, and resource limits; a candidate, source document, hash, or prompt cannot expand those boundaries.
+- Host permission mapping reuses the host's existing permission and approval mechanisms. Candidate registration, NL output, and learned evidence cannot grant broader host permissions, suppress a required decision, or bypass the Decision Gate.
+- Sandboxing and host permission mapping are PR03 execution requirements; PR01 introduces no code-execution behavior or production-security acceptance claim.
+
 ### 9.3 Deterministic Retrieval and Mem/Rocks Authority
 - Fixed Cozo filters enforce hard eligibility (namespace, principal, episode/task compatibility, lane, non-revoked/non-dormant/non-superseded status, sensitivity, and authorized effects).
 - Deterministic application-layer ranking orders by episode/task/action/implementation proximity, evidence status, current version, and deterministic ID tie-breaks within count/byte bounds.
@@ -275,4 +282,4 @@ Before PR03 classification or PR04 learning/prompt work begins, the experienced 
 - **0.1.0 (2026-11-21):** Initial lifecycle ADR requirements (Schema 14, `StateTransition`, `LearningBundle`, `LearningRun`, reversible migration, `propose_option` bypass decision, independent evaluation).
 - **0.2.0–0.4.0 (2026-11-22–2026-11-24):** Incorporated unified observation intake (`OBS-ADR-01..08`), non-preference declarative memories, stable `principal_id` consent boundary, bounded proactive prompts, concrete verified-trajectory-first hierarchy, and Stage B deferral of abstract skills.
 - **0.5.0 (2026-11-24 / PR01A draft 2026-11-27):** Added `candidate_kind="concrete_option" | "trajectory_policy"`, immutable `TrajectoryPolicyPackage`, restricted `EffectPredicate`, additive `planner_options.fulfillment`, controlled `NativeAdapter`/`OptionExecutor` NL fulfillment requirement, `PrequentialAudit` (`audit_id`/`verdict_key`), deterministic retrieval, fixed reviewed Horn rules, and sanitized why-provenance. Status: `proposed_for_m0_review` (no implementation acceptance claimed).
-- **0.5.1 (2026-12-05 / experienced-review refinement):** Clarified built-in governance; S2–S5 finalization; candidate persistence and candidate-to-asset mapping; state ownership; LearningRun cardinality, embedded audits, and learning/evaluation evidence modes; STOMP and J/revision authority mappings; fixed-Horn and why-provenance read projections; and lifecycle atomicity, recovery, and rollback. No Schema 15, relation, tool, decision type, or runtime acceptance claim is added.
+- **0.5.1 (2026-12-05 / experienced-review refinement):** Clarified built-in governance; S2–S5 finalization; candidate persistence and candidate-to-asset mapping; state ownership; LearningRun cardinality, embedded audits, and learning/evaluation evidence modes; STOMP and J/revision authority mappings; fixed-Horn and why-provenance read projections; lifecycle release ordering, atomicity, recovery, and rollback; and untrusted-code isolation, least-privilege mandates, and host permission boundaries. No Schema 15, relation, tool, decision type, or runtime acceptance claim is added.
