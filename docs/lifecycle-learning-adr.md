@@ -3,7 +3,7 @@ lang: en
 canonical: docs/lifecycle-learning-adr.md
 owner: Line 1
 initial_spec_version: 0.1.0
-spec_version: 0.5.0
+spec_version: 0.5.1
 status: proposed_for_m0_review
 source_spec_commit: 5690e7e
 impl_ref_commit: f1b5589
@@ -50,6 +50,28 @@ No acceptance pass token (`STAGE_A_LIFECYCLE_PASS`, `STAGE_A_LEARNING_PASS`), pr
 
 Hardness-specific settlement remains intact and unaltered for existing Phase 4 workflows (`materials-csv@v1`, `markdown-note@v1`, `r3_ref_repair_01`).
 
+### 3.1 Built-in Execution Channels
+
+**Decision:** Built-in parse, Markdown, and memory capture/revise implementations are perpetual-probation technical execution channels, not governed capability assets. They do not enter `procedural_candidates`, capability discovery, `settle`, `revoke`, certification, or `active_release`, and their use alone does not make them learned capabilities. Plugin versions control their availability rather than asset revocation. Their real executions may produce S7/STOMP evidence for a distinct candidate, which must pass the complete candidate lifecycle independently.
+
+### 3.2 S2–S5 Contract Finalization
+
+- **S2 (PR02A/B):** `listActiveCapabilityMetadata()` and `listCapabilityHistory(optionId?)` are read-only projections. They return settled/released or historical metadata with evidence references, never implementation bodies or execution entitlement. `bridge_recall(include_procedural=true)` performs a live join without a materialized asset-state shadow.
+- **S3 (this ADR; guard fixtures in PR02A/B):** Calibration belongs only to Model fields, execution flow only to `option_event/outcome`, and declarative residue is limited to an archival index or a genuinely cross-domain by-product carrying an `evidence_ref`. No outcome or calibration is copied into ordinary facts.
+- **S4 (PR03A/B):** The execution result distinguishes `success`, `failure`, `denied`, `cancelled`, and `reconcile_required` while preserving existing STOMP `success/failure/blocked` rows and stable reasons. `projection_loaded` is never an execution outcome. Native code and controlled NL fulfillment both require an authorized execute decision and produce no direct NL-to-tool action.
+- **S5 (design here; implementation in Stage B):** The event-chain read projection links `subtask_event -> plan_run -> planner_event/decision -> option_event -> observations/outcome -> model_event`, with J/revision lineage, `memory_uri`, host/run/external IDs, and evidence modes. It is a read model for later `memory_why`/export, not a new event or relation family.
+
+### 3.3 State Ownership
+
+| State | Authority | Prohibited use |
+|---|---|---|
+| Candidate `proposed/approved/evaluating/registered/dormant/rejected` | Schema 14 intake and registration workflow | Planner eligibility or proof that an Option exists |
+| Learning `dormant/observing/candidate_ready/evaluating/probation/active_release/dormant_watch` | Observation context or `LearningRun` | Option/Model asset status |
+| Option/Model `probation/settled/revoked/dormant` and existing compatibility states | Registration and governed asset lifecycle APIs | Inference from candidate status alone |
+| `active_release` | The governed release selector for exactly one eligible Option version | Candidate self-promotion or a second release table |
+
+Only the registration gate creates or updates authoritative Subtask/Option/Model rows from a candidate. Registration preserves deterministic proposed IDs where applicable and records the candidate-to-asset mapping, approval/mandate references, and evaluation references through existing registration/governance evidence rather than a new relation.
+
 ---
 
 ## 4. Complete `subtask + Option + Model` Bundles and Schema 14 Conventions
@@ -60,6 +82,14 @@ Hardness-specific settlement remains intact and unaltered for existing Phase 4 w
 - When `task_signature` is `null` (insufficient/unknown evidence), evidence cannot be grouped safely; no LLM guess may fabricate a `task_signature`.
 - Concrete verified trajectories reuse compatible existing Option/Model implementations (`pi_ref`, implementation version) or create lineage-preserving versions via `parent_option_id`, `parent_version`, and `origin_event_id`. Existing implementations are never duplicated merely because a new task signature was inferred.
 - **Schema 14 minimality:** `schema/14_procedural_candidates.cozo` keeps the exact 16-column specification (`candidate_id` key, `status_idx`, `idempotency_idx`). Namespace, `principal_id`, and `candidate_version` are carried deterministically in `candidate_id` derivation (`sha256(namespace, principal_id, idempotency_key)`), `task_signature`, `proposed_subtask.context`, `proposed_option.lin_version`, and `TrajectoryPolicyPackage.version`—never by adding extra unapproved columns or tables.
+
+### 4.1 Candidate Persistence and Evidence Boundaries
+
+**Decision:** Schema 14 is the pre-registration proposal authority; STOMP is the execution and evaluation evidence authority. A procedural candidate is constructed from validated DocumentProjection, S7/sidecar, or native STOMP evidence and preserves source/evidence references rather than copying execution payloads. An unexecuted candidate MUST NOT create fictitious `plan_run`, execute-decision, Option-event, observation, or outcome records. Sidecar evidence may propose but cannot release.
+
+The separate relation is intentional. Although an `options.status="candidate"` design could be made safe with exhaustive default-deny filters, it would conflate candidate and asset state machines, weaken existing required asset-field semantics, complicate three-row bundle idempotency, and require every current and future asset reader to exclude proposals. Schema 14 provides structural isolation and one-row bundle intake while keeping the Option/Model TypeScript shapes shared.
+
+`FactCandidate` follows a different persistence model: it is a rebuildable S6/nu-gate admission payload derived from retained evidence. Once admitted, `facts + J/<` and optional source links are authoritative; rejected or insufficient assertions remain projections rather than facts. Stage A therefore adds no `declarative_candidates` relation, Schema 15, preference store, or combined admission lifecycle. If a future durable truth-review queue is required, it needs a separate reviewed ADR decision and remains a rebuildable projection rather than a second fact authority.
 
 ---
 
@@ -89,6 +119,28 @@ Runtime observation metadata (runtime hypothesis; read-side projection only)
 
 - Expected effects MUST be frozen prior to subsequent evaluation; retroactive rewriting of expected effects to fit historical outcomes is prohibited.
 - Unknown confidence, probability, state, or cost MUST be represented as `null` or `"uncalibrated"`, NEVER `0`.
+
+### 6.1 STOMP Authority Mapping
+
+`LearningRun` and `StateTransition` are evaluation containers/read projections, not a second execution ledger. Their fields bind to existing authorities as follows:
+
+| Learning payload | Existing authority |
+|---|---|
+| Expected effects / `anticipated_post_state` | Frozen Model `reasoning_spec` and `anticipation` Model event |
+| Observed pre/post state and environment | `option_observations.pre_state/post_state/environment` |
+| Output, error, and execution result | Option observations and `option_outcome` |
+| `critique_ref` / `drift_ref` | `model_event` of type `critique` / `drift` |
+| Selected execution | `planner_event` execute decision and `option_event` |
+| Evidence mode | S7 source context and `option_event.execution_json.mode` |
+| Independent evaluation | Non-source native Option event/outcome plus held-out evidence references |
+
+No Learning payload may overwrite or duplicate these records. Sidecar-mapped STOMP rows retain `mode="sidecar"` and cannot be relabeled native real.
+
+### 6.2 LearningRun Cardinality, Audits, and Evidence Modes
+
+**Decision:** One `LearningRun` evaluates exactly one `(candidate_id, candidate_version, evaluation_episode_id)` tuple. Additional independent episodes produce additional LearningRuns. The PR01 contract carries these identifiers explicitly and embeds `audits: PrequentialAudit[]`; no standalone audit relation or `learning_run_id` back-reference is required. Every embedded audit MUST match the run's candidate ID, version, and evaluation episode, and at most one conclusive verdict is allowed per `verdict_key`.
+
+The contract distinguishes `learning_evidence_mode` from `evaluation_evidence_mode`, because sidecar history may support proposal while a later native run supports evaluation. Both fields use `real | simulated | sidecar`; mixed modes within either evidence set require explicit separate envelopes rather than silent aggregation. A LearningRun used for release MUST have `evaluation_evidence_mode="real"`, disjoint held-out references, and native execution evidence for the exact candidate procedure/version.
 
 ---
 
@@ -123,7 +175,7 @@ Within them: current user instruction > relevant authoritative declarative conte
 > historical non-instructional observations.
 ```
 
-Resolved **OBS-ADR-01 through OBS-ADR-08** decisions (incorporating concrete trajectory, shared sidecar/semantic ingestion, and 0.5.0 unified Option boundaries):
+Resolved **OBS-ADR-01 through OBS-ADR-08** decisions (incorporating concrete trajectory, shared sidecar/semantic ingestion, and 0.5.1 unified Option boundaries):
 
 1. **OBS-ADR-01 (Non-overridable authority):** Mandates, explicit project/safety rules, and Decision Gate are hard constraints that cannot be overridden by observations, prompts, or NL policy text. Current user instructions act strictly within them.
 2. **OBS-ADR-02 (No extra storage or combined gate):** No observation relation, preference-specific lifecycle, shadow profile, standalone audit/policy relation, Schema 15, or combined truth+authorization gate is added. `FactCandidate` (S6/nu-gate) and S1 `procedural_candidates` remain distinct. Shared sidecar/semantic ingestion produces no duplicate ingestion or asset projection.
@@ -138,7 +190,7 @@ Resolved **OBS-ADR-01 through OBS-ADR-08** decisions (incorporating concrete tra
 
 ---
 
-## 9. Unified Procedural Options, Controlled NL Fulfillment, Fan-Out, Fixed Horn Rules, and Why-Provenance (Spec 0.5.0)
+## 9. Unified Procedural Options, Controlled NL Fulfillment, Fan-Out, Fixed Horn Rules, and Why-Provenance (Spec 0.5.1)
 
 ### 9.1 `candidate_kind` and Immutable `TrajectoryPolicyPackage`
 - Schema 14 discriminates `candidate_kind = "concrete_option" | "trajectory_policy"`. Both require complete `subtask + Option + Model` bundles, approval, independent native evaluation, registration, and Decision Gate.
@@ -170,26 +222,48 @@ Resolved **OBS-ADR-01 through OBS-ADR-08** decisions (incorporating concrete tra
 - **Distinct-procedure rule:** One authorized execution produces at most one Option event and may yield multiple independent per-candidate verdicts (`supporting | contradictory | unresolved`), **but cannot validate a distinct implementation or NL policy without that procedure's own approved native execution**.
 
 ### 9.5 Fixed Reviewed Horn Rules and Sanitized Why-Provenance
-- **Fixed Horn/Datalog queries (`fixed-horn-v0.1`):** Only the four reviewed rule identifiers — `affected`, `guidance_eligible`, `option_retrievable`, and `contested` — may derive explicit dependency and eligibility consequences.
+- **Fixed Horn/Datalog queries (`fixed-horn-v0.1`):** Only the four reviewed rule identifiers — `affected`, `guidance_eligible`, `option_retrievable`, and `contested` — may derive explicit dependency and eligibility consequences. They are versioned read-only queries over existing relations and service semantics, not new R1–R4 rule assets or direct write paths:
+  - `affected` follows existing J/justification dependencies and `findAffectedFacts` semantics.
+  - `guidance_eligible` applies existing fact status, evidence, namespace/principal, sensitivity, and read-projection constraints.
+  - `option_retrievable` applies existing Option/Model bindings, lifecycle/release status, scope, and Planner hard filters.
+  - `contested` reads existing conflict/governance status without creating canonical facts or support.
   - Arbitrary LLM-generated Horn rules, unsafe recursion/negation, unauthorized effects, and `R4` activation are blocked.
-  - Derived consequences propagate only dependency/eligibility/conflict state (preserving alternative valid justifications); they **NEVER transfer independent support, canonical fact status, mandates, budgets, or execution authority**.
-- **Why-provenance (`WhyProvenanceLink`):** Links `source`, `merge`, `audit`, `approval`, `fulfillment`, and `propagation` references (with versions and hashes) in sanitized form free of raw personal payloads, secrets, and absolute host paths. `memory_why` remains a Stage B interface.
+  - Derived consequences propagate only dependency/eligibility/conflict state (preserving alternative valid justifications); they **NEVER transfer independent support, canonical fact status, mandates, budgets, or execution authority**. Revision and demotion writes continue through existing governed APIs.
+- **Why-provenance (`WhyProvenanceLink`):** A sanitized read projection, never a separate write-side J or event ledger. `source` resolves to S7/DocumentProjection/sidecar references; `merge` to immutable parent refs and `lin_*`; `audit` to LearningRun/PrequentialAudit and selected Option events; `approval` to host/registration approval and mandate evidence; `fulfillment` to Planner/Option/Model events; and `propagation` to J/revision records and affected entities. It carries versions and hashes without raw personal payloads, secrets, or absolute host paths. `memory_why` remains a Stage B interface over this projection.
 
 ---
 
-## 10. M0 / W13 Review Gate Checklist (Pending Reviewer Sign-Off)
+## 10. Lifecycle Atomicity, Recovery, and Rollback
+
+**Decision:** Registration and lifecycle operations use deterministic IDs, existing ledgers, and fail-closed reconciliation rather than a parallel approval queue or recovery store. Every write is idempotent under its candidate/workflow idempotency key.
+
+| Step | Authority and required recovery behavior |
+|---|---|
+| Approval | Candidate ID plus host/registration `approval_ref`; replay reuses the same approval and never creates authority from a prompt alone |
+| Package verification | Verified immutable `package_hash` and mandate; mismatch leaves the candidate unregistered and creates no asset |
+| Option/Model probation | Deterministic proposed Subtask/Option/Model IDs and bindings; a partial bundle returns `reconcile_required`, is never executable, and retry repairs rather than duplicates it |
+| Evaluation | Deterministic LearningRun/audit/Option-event IDs; an existing Option event without outcome requires reconciliation and must not blindly replay side effects |
+| Settle/release | Existing lifecycle evidence plus one governed `active_release`; replay cannot duplicate release/history or promote a candidate directly |
+| Revoke/dormant | Existing asset status and revision/propagation records; historical rows remain queryable and cannot reload as active |
+
+A crash before a commit has no effect; a crash after a commit replays by deterministic identity and returns `reused` where completed. Unknown or contradictory partial state returns `reconcile_required` without deleting evidence. Rollback publishes a new governed Option/Model version pointing to an approved prior package; it does not physically delete governed assets or rewrite verified history.
+
+---
+
+## 11. M0 / W13 Review Gate Checklist (Pending Reviewer Sign-Off)
 
 Before PR03 classification or PR04 learning/prompt work begins, the experienced reviewer and domain owner must review and approve:
 
 - [ ] **OBS-ADR-01..08:** authority precedence, no extra storage/combined gate, personal consent + `principal_id` + erasure, deterministic classification + concrete lineage, unconfirmed inference + bounded prompts, bounded declarative read scope, context hash scope, and compatibility red lines.
 - [ ] **OBS-C01..10 (PR01B deliverables):** explicit expected results and recorded test iterations before PR03/PR04.
 - [ ] **Concrete trajectory fixtures & heuristic:** `alpha`/`beta`/`gamma-heldout`/`delta-heldout` and negative fixtures; proposed two-supporting-non-source-episode / `precision >= 0.67` heuristic (**explicitly not calibrated confidence or certification**); Stage A no-abstract-generation boundary.
-- [ ] **0.5.0 Unified Option & fan-out contracts:** public `planner_options` additive `fulfillment` schema, NL inference budget/privacy and effect vocabulary, controlled fulfillment-handler requirement, deterministic retrieval/bounds/hash, `audit_id`/`verdict_key` and fan-out overflow bounds, fixed Horn rule set (`affected | guidance_eligible | option_retrievable | contested`), and merge/propagation why-provenance.
+- [ ] **0.5.1 Unified Option & fan-out contracts:** public `planner_options` additive `fulfillment` schema, NL inference budget/privacy and effect vocabulary, controlled fulfillment-handler requirement, deterministic retrieval/bounds/hash, `audit_id`/`verdict_key` and fan-out overflow bounds, fixed Horn rule set (`affected | guidance_eligible | option_retrievable | contested`), and merge/propagation why-provenance.
+- [ ] **0.5.1 Authority and recovery decisions:** built-ins, state ownership, candidate/asset mapping, STOMP and J/revision authority, LearningRun cardinality/evidence modes, and lifecycle crash recovery.
 - [ ] **Independent reproduction:** clean isolated Mem + RocksDB verification of PR01A/B tests and full baseline with zero red/unclassified tests.
 
 ---
 
-## 11. Stop Conditions, Compatibility Red Lines, and Change Log
+## 12. Stop Conditions, Compatibility Red Lines, and Change Log
 
 ### Compatibility Red Lines (Invariant)
 - Preserve `R4` blocked (`rules` status/gate unchanged).
@@ -201,3 +275,4 @@ Before PR03 classification or PR04 learning/prompt work begins, the experienced 
 - **0.1.0 (2026-11-21):** Initial lifecycle ADR requirements (Schema 14, `StateTransition`, `LearningBundle`, `LearningRun`, reversible migration, `propose_option` bypass decision, independent evaluation).
 - **0.2.0–0.4.0 (2026-11-22–2026-11-24):** Incorporated unified observation intake (`OBS-ADR-01..08`), non-preference declarative memories, stable `principal_id` consent boundary, bounded proactive prompts, concrete verified-trajectory-first hierarchy, and Stage B deferral of abstract skills.
 - **0.5.0 (2026-11-24 / PR01A draft 2026-11-27):** Added `candidate_kind="concrete_option" | "trajectory_policy"`, immutable `TrajectoryPolicyPackage`, restricted `EffectPredicate`, additive `planner_options.fulfillment`, controlled `NativeAdapter`/`OptionExecutor` NL fulfillment requirement, `PrequentialAudit` (`audit_id`/`verdict_key`), deterministic retrieval, fixed reviewed Horn rules, and sanitized why-provenance. Status: `proposed_for_m0_review` (no implementation acceptance claimed).
+- **0.5.1 (2026-12-05 / experienced-review refinement):** Clarified built-in governance; S2–S5 finalization; candidate persistence and candidate-to-asset mapping; state ownership; LearningRun cardinality, embedded audits, and learning/evaluation evidence modes; STOMP and J/revision authority mappings; fixed-Horn and why-provenance read projections; and lifecycle atomicity, recovery, and rollback. No Schema 15, relation, tool, decision type, or runtime acceptance claim is added.
