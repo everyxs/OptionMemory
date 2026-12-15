@@ -1,12 +1,27 @@
+/**
+ * Stage A reversible schema 14 migration CLI.
+ *
+ * Operational limitations:
+ * - This CLI cannot infer from arguments alone whether --endpoint actually serves --data;
+ *   operators must verify they reference the same isolated instance.
+ * - Backup/restore uses a filesystem copy without RocksDB checkpointing or write quiescing.
+ *   Guarantees apply strictly to controlled, quiescent, isolated migrations, not production
+ *   online hot backups under concurrent writes or RocksDB compaction.
+ */
 const { createHash } = require("node:crypto");
-const { existsSync } = require("node:fs");
+const { existsSync, lstatSync, readlinkSync, realpathSync, statSync } = require("node:fs");
 const { cp, mkdir, readdir, readFile, rm, writeFile } = require("node:fs/promises");
-const { resolve } = require("node:path");
+const { basename, dirname, isAbsolute, relative, resolve } = require("node:path");
 const { MnesticClient } = require("../dist/memory/mnesticClient.js");
 const {
   FORBIDDEN_STAGE_A_RELATION_PATTERNS,
   PROCEDURAL_CANDIDATE_SCHEMA_SPEC,
 } = require("../dist/runtime/learning-contracts.js");
+
+const ENDPOINT_DATA_RELATION_WARNING =
+  "CLI cannot verify from arguments alone that --endpoint serves --data; verify both target the same isolated instance.";
+const QUIESCENT_BACKUP_LIMITATION_WARNING =
+  "Backup/rollback uses filesystem copy and applies only to controlled, quiescent, isolated migrations (not production online hot backups).";
 
 const args = process.argv.slice(2);
 const argValue = (flag) => {
@@ -46,12 +61,77 @@ function rowsToObjects(result) {
   );
 }
 
+function canonicalizePath(targetPath, seen = new Set()) {
+  const abs = resolve(targetPath);
+  if (seen.has(abs)) {
+    fail("precheck_failed", `cyclic symlink encountered while resolving path: ${targetPath}`);
+  }
+  let lstat = null;
+  try {
+    lstat = lstatSync(abs);
+  } catch {
+    lstat = null;
+  }
+  if (lstat && lstat.isSymbolicLink()) {
+    const nextSeen = new Set(seen);
+    nextSeen.add(abs);
+    const linkTarget = readlinkSync(abs);
+    const resolvedTarget = isAbsolute(linkTarget) ? linkTarget : resolve(dirname(abs), linkTarget);
+    return canonicalizePath(resolvedTarget, nextSeen);
+  }
+  if (existsSync(abs)) {
+    return realpathSync(abs);
+  }
+  const parent = dirname(abs);
+  if (parent !== abs) {
+    return resolve(canonicalizePath(parent, seen), basename(abs));
+  }
+  return abs;
+}
+
+function isEqualOrSubpath(parentPath, childPath) {
+  const rel = relative(parentPath, childPath);
+  if (rel === "") return true;
+  if (isAbsolute(rel)) return false;
+  return rel.split(/[\\/]/)[0] !== "..";
+}
+
+function assertDisjointPaths(dataPath, backupPath, label) {
+  if (dataPath === backupPath) {
+    fail("precheck_failed", `backup directory cannot be identical to data directory (${label}): ${dataPath}`);
+  }
+  if (isEqualOrSubpath(dataPath, backupPath)) {
+    fail(
+      "precheck_failed",
+      `backup directory cannot be nested inside data directory (${label}): backup=${backupPath}, data=${dataPath}`,
+    );
+  }
+  if (isEqualOrSubpath(backupPath, dataPath)) {
+    fail(
+      "precheck_failed",
+      `data directory cannot be nested inside backup directory (${label}): data=${dataPath}, backup=${backupPath}`,
+    );
+  }
+}
+
+function assertNotOverlappingProduction(targetPath, prodPath, role, label) {
+  if (isEqualOrSubpath(prodPath, targetPath) || isEqualOrSubpath(targetPath, prodPath)) {
+    fail(
+      "precheck_failed",
+      `refusing Stage A migration: ${role} directory overlaps production .data/mnestic (${label}): ${targetPath}`,
+    );
+  }
+}
+
 function validateArgsAndGuardrails() {
   if (!dataDir || !backupDir || !endpoint || !confirmed) {
     fail(
       "precheck_failed",
       "Usage: node scripts/migrate_stage_a_candidates.ts --data <dir> --backup <dir> --endpoint <url> [--rollback [--offline]] [--keep-next] --yes",
     );
+  }
+  if (offline && !rollback) {
+    fail("precheck_failed", "--offline can only be used with --rollback");
   }
   let parsed;
   try {
@@ -69,15 +149,36 @@ function validateArgsAndGuardrails() {
   }
   const resolvedData = resolve(dataDir);
   const resolvedProd = resolve(".data/mnestic");
-  if (resolvedData === resolvedProd) {
-    fail("precheck_failed", "refusing to run Stage A migration against production data directory .data/mnestic");
-  }
+  const resolvedBackup = resolve(backupDir);
   if (!existsSync(resolvedData)) {
     fail("precheck_failed", `data directory does not exist: ${dataDir}`);
   }
-  const resolvedBackup = resolve(backupDir);
-  if (resolvedBackup === resolvedProd) {
-    fail("precheck_failed", "backup directory cannot be .data/mnestic");
+  if (!statSync(resolvedData).isDirectory()) {
+    fail("precheck_failed", `data path is not a directory: ${dataDir}`);
+  }
+  if (existsSync(resolvedBackup) && !statSync(resolvedBackup).isDirectory()) {
+    fail("precheck_failed", `backup path is not a directory: ${backupDir}`);
+  }
+
+  assertNotOverlappingProduction(resolvedData, resolvedProd, "data", "resolved");
+  assertNotOverlappingProduction(resolvedBackup, resolvedProd, "backup", "resolved");
+  assertDisjointPaths(resolvedData, resolvedBackup, "resolved");
+
+  const canonicalData = canonicalizePath(dataDir);
+  const canonicalProd = canonicalizePath(".data/mnestic");
+  const canonicalBackup = canonicalizePath(backupDir);
+  assertNotOverlappingProduction(canonicalData, canonicalProd, "data", "canonical");
+  assertNotOverlappingProduction(canonicalBackup, canonicalProd, "backup", "canonical");
+  assertDisjointPaths(canonicalData, canonicalBackup, "canonical");
+}
+
+function operationalWarnings() {
+  return [ENDPOINT_DATA_RELATION_WARNING, QUIESCENT_BACKUP_LIMITATION_WARNING];
+}
+
+function emitOperationalWarnings() {
+  for (const warning of operationalWarnings()) {
+    process.stderr.write(`[stage-a-migration] WARNING: ${warning}\n`);
   }
 }
 
@@ -362,6 +463,7 @@ async function handleOfflineRollback() {
       bindingsHash: manifest.snapshot.bindingsHash,
       qualityCounts: manifest.snapshot.qualityCounts,
     },
+    warnings: operationalWarnings(),
   }, null, 2));
 }
 
@@ -420,6 +522,7 @@ async function handleOnlineRollback(client) {
       bindingsHash: afterSnapshot.bindingsHash,
       qualityCounts: afterSnapshot.qualityCounts,
     },
+    warnings: operationalWarnings(),
   }, null, 2));
 }
 
@@ -489,6 +592,7 @@ async function migrateLegacyProceduralCandidates(client, targetName, nextName, s
 
 async function main() {
   validateArgsAndGuardrails();
+  emitOperationalWarnings();
   if (rollback && offline) {
     await handleOfflineRollback();
     return;
@@ -565,6 +669,7 @@ async function main() {
       bindingsHash: afterSnapshot.bindingsHash,
       qualityCounts: afterSnapshot.qualityCounts,
     },
+    warnings: operationalWarnings(),
   }, null, 2));
 }
 

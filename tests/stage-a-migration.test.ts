@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
@@ -23,19 +23,24 @@ import {
   deriveCandidateId,
   deriveVerdictKey,
   FIXED_HORN_RULES_VERSION,
+  LEARNING_CONTRACTS_SPEC_VERSION,
   PROCEDURAL_CANDIDATE_COLUMNS,
   PROCEDURAL_CANDIDATE_SCHEMA_SPEC,
   projectPublicOptionMetadata,
   TRAJECTORY_POLICY_SCHEMA_VERSION,
+  validateFixedHornConsequence,
   validateFixedHornRuleBoundary,
   validateInitialCandidateRow,
+  validateLearningRunForRelease,
   validateLearningRunIndependence,
   validatePrequentialAudit,
+  validatePublicOptionProjection,
   validateTrajectoryPolicyPackage,
   validateWhyProvenanceChain,
   type LearningRun,
   type PrequentialAudit,
   type ProceduralCandidateRow,
+  type StateTransition,
   type TrajectoryPolicyPackage,
   type WhyProvenanceLink,
 } from "../src/runtime/learning-contracts";
@@ -442,6 +447,10 @@ describe("PR01A Stage A schema 14 migration and contracts", () => {
         candidateCount: 0,
         relationsAdded: ["procedural_candidates"],
       });
+      expect(memFirst.json.warnings).toEqual([
+        expect.stringContaining("--endpoint serves --data"),
+        expect.stringContaining("controlled, quiescent, isolated migrations"),
+      ]);
 
       const cols = await memClient.execute("::columns procedural_candidates");
       const colNameIdx = cols.headers.indexOf("column");
@@ -740,6 +749,111 @@ describe("PR01A Stage A schema 14 migration and contracts", () => {
     }
   }, 30_000);
 
+  it("MIG-03b: rejects identical or nested data/backup paths and production overlaps before touching disk", async () => {
+    const rootDir = await mkdtemp(resolve(".data/stage-a-mig03b-"));
+    const isolatedDataDir = resolve(rootDir, "data");
+    const nestedBackupDir = resolve(isolatedDataDir, "nested-backup");
+    const nestedDataParent = resolve(rootDir, "backup-parent");
+    const nestedDataChild = resolve(nestedDataParent, "data-inside-backup");
+    await mkdir(isolatedDataDir, { recursive: true });
+    await mkdir(nestedBackupDir, { recursive: true });
+    await mkdir(nestedDataChild, { recursive: true });
+
+    const dataSentinel = resolve(isolatedDataDir, "data-sentinel.txt");
+    const nestedBackupSentinel = resolve(nestedBackupDir, "stage-a-manifest.json");
+    const parentBackupSentinel = resolve(nestedDataParent, "stage-a-manifest.json");
+    await writeFile(dataSentinel, "keep-data", "utf8");
+    await writeFile(nestedBackupSentinel, JSON.stringify({ snapshot: { options: { count: 1 }, models: { count: 1 }, facts: { idsHash: "x" }, justifications: { idsHash: "y" }, bindingsHash: "z", qualityCounts: {} } }), "utf8");
+    await writeFile(parentBackupSentinel, JSON.stringify({ snapshot: { options: { count: 1 }, models: { count: 1 }, facts: { idsHash: "x" }, justifications: { idsHash: "y" }, bindingsHash: "z", qualityCounts: {} } }), "utf8");
+
+    try {
+      // 1. backupDir === dataDir
+      const samePathMig = await runMigrationCli([
+        "--data", isolatedDataDir,
+        "--backup", isolatedDataDir,
+        "--endpoint", `http://127.0.0.1:${MEM_TEST_PORT}/text-query`,
+        "--yes",
+      ]);
+      expect(samePathMig.exitCode).not.toBe(0);
+      expect(samePathMig.json?.status).toBe("precheck_failed");
+      expect(samePathMig.json?.reason).toContain("identical");
+
+      // 2. backupDir nested inside dataDir (migrate and offline rollback)
+      const nestedBackupMig = await runMigrationCli([
+        "--data", isolatedDataDir,
+        "--backup", nestedBackupDir,
+        "--endpoint", `http://127.0.0.1:${MEM_TEST_PORT}/text-query`,
+        "--yes",
+      ]);
+      expect(nestedBackupMig.exitCode).not.toBe(0);
+      expect(nestedBackupMig.json?.status).toBe("precheck_failed");
+      expect(nestedBackupMig.json?.reason).toContain("nested inside data directory");
+
+      const nestedBackupRollback = await runMigrationCli([
+        "--data", isolatedDataDir,
+        "--backup", nestedBackupDir,
+        "--endpoint", `http://127.0.0.1:${MEM_TEST_PORT}/text-query`,
+        "--rollback",
+        "--offline",
+        "--yes",
+      ]);
+      expect(nestedBackupRollback.exitCode).not.toBe(0);
+      expect(nestedBackupRollback.json?.status).toBe("precheck_failed");
+      expect(await readFile(dataSentinel, "utf8")).toBe("keep-data");
+      expect(existsSync(nestedBackupSentinel)).toBe(true);
+
+      // 3. dataDir nested inside backupDir
+      const nestedDataMig = await runMigrationCli([
+        "--data", nestedDataChild,
+        "--backup", nestedDataParent,
+        "--endpoint", `http://127.0.0.1:${MEM_TEST_PORT}/text-query`,
+        "--yes",
+      ]);
+      expect(nestedDataMig.exitCode).not.toBe(0);
+      expect(nestedDataMig.json?.status).toBe("precheck_failed");
+      expect(nestedDataMig.json?.reason).toContain("nested inside backup directory");
+
+      // 4. Reject parent directory containing .data/mnestic (or subpath inside .data/mnestic)
+      const prodParentGuard = await runMigrationCli([
+        "--data", resolve(".data"),
+        "--backup", resolve(rootDir, "separate-backup"),
+        "--endpoint", `http://127.0.0.1:${MEM_TEST_PORT}/text-query`,
+        "--rollback",
+        "--offline",
+        "--yes",
+      ]);
+      expect(prodParentGuard.exitCode).not.toBe(0);
+      expect(prodParentGuard.json?.status).toBe("precheck_failed");
+      expect(prodParentGuard.json?.reason).toContain(".data/mnestic");
+
+      // 5. Reject dangling symlink pointing inside dataDir and --offline without --rollback
+      const danglingLink = resolve(rootDir, "dangling-backup-link");
+      await symlink(resolve(isolatedDataDir, "future-nested-backup"), danglingLink);
+      const danglingGuard = await runMigrationCli([
+        "--data", isolatedDataDir,
+        "--backup", danglingLink,
+        "--endpoint", `http://127.0.0.1:${MEM_TEST_PORT}/text-query`,
+        "--yes",
+      ]);
+      expect(danglingGuard.exitCode).not.toBe(0);
+      expect(danglingGuard.json?.status).toBe("precheck_failed");
+      expect(danglingGuard.json?.reason).toContain("nested inside data directory");
+
+      const offlineWithoutRollback = await runMigrationCli([
+        "--data", isolatedDataDir,
+        "--backup", resolve(rootDir, "separate-backup-2"),
+        "--endpoint", `http://127.0.0.1:${MEM_TEST_PORT}/text-query`,
+        "--offline",
+        "--yes",
+      ]);
+      expect(offlineWithoutRollback.exitCode).not.toBe(0);
+      expect(offlineWithoutRollback.json?.status).toBe("precheck_failed");
+      expect(offlineWithoutRollback.json?.reason).toContain("--offline");
+    } finally {
+      await rm(rootDir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
   it("MIG-04: unknown procedural_candidates_next returns reconcile_required without deleting it", async () => {
     const backupDir = await mkdtemp(resolve(".data/stage-a-mig04-backup-"));
     const dataDir = await mkdtemp(resolve(".data/stage-a-mig04-data-"));
@@ -853,12 +967,22 @@ describe("PR01A Stage A schema 14 migration and contracts", () => {
         ...nlCand,
         proposed_option: { ...nlCand.proposed_option, pi_type: "parse" },
       }).ok).toBe(false);
+      expect(validateInitialCandidateRow({
+        ...concrete,
+        proposed_option: { ...concrete.proposed_option, pi_type: "natural_language" },
+      }).ok).toBe(false);
+      expect(validateInitialCandidateRow({
+        ...concrete,
+        proposed_option: { ...concrete.proposed_option, subtask_binding: "wrong_subtask" },
+      }).ok).toBe(false);
     } finally {
       if (server) await server.stop();
     }
   }, 30_000);
 
-  it("0.5.0 contracts & S8-01: POL-01/03/07, AUDIT-00, HORN-00, WHY-00, and held-out leakage", () => {
+  it("0.5.1 contracts & S8-01: POL-01/03/07, AUDIT-00, HORN-00, WHY-00, LearningRun cardinality, and held-out leakage (contract boundary only; runtime deferred to PR02-PR04)", () => {
+    expect(LEARNING_CONTRACTS_SPEC_VERSION).toBe("0.5.1");
+
     // POL-01: immutable TrajectoryPolicyPackage + EffectPredicate + normalized hash
     const pkgBase = {
       schema_version: TRAJECTORY_POLICY_SCHEMA_VERSION,
@@ -895,6 +1019,10 @@ describe("PR01A Stage A schema 14 migration and contracts", () => {
       ...pkg,
       policy_text: "Tampered direct tool execution",
     }).ok).toBe(false);
+    expect(validateTrajectoryPolicyPackage({
+      ...pkg,
+      expected_effects: [null as any],
+    }).ok).toBe(false);
 
     // POL-07: concrete_option lineage preservation
     const concrete = makeSampleCandidate({ candidate_kind: "concrete_option" });
@@ -903,22 +1031,80 @@ describe("PR01A Stage A schema 14 migration and contracts", () => {
     expect((concrete.proposed_option as any).parent_version).toBe("1.0");
     expect((concrete.proposed_option as any).origin_event_id).toBe("opt_evt_source_01");
 
-    // POL-03: additive fulfillment projection preserving existing OptionRow keys
+    // POL-03 (contract projection boundary; unified planner_options/GATE-NL runtime in PR03A/PR04A):
+    // Additive fulfillment, exact versions, scope, declared effects, and sensitive/raw-observation exclusion.
+    const nlInputWithNoise = {
+      ...legacyOption,
+      option_id: "opt_nl_1",
+      option_type: "atomic" as const,
+      pi_type: "natural_language",
+      pi_ref: "policy_nl_lineage@v1",
+      lin_version: "0.1.0",
+      raw_observation: "SECRET_RAW_OBS",
+      raw_payload: "RAW_PAYLOAD_LEAK",
+      secret: "token_should_strip",
+      chain_of_thought: "hidden reasoning",
+    };
     const nlProjection = projectPublicOptionMetadata(
-      { ...legacyOption, option_id: "opt_nl_1", option_type: "atomic", pi_type: "natural_language", pi_ref: "policy_nl_lineage@v1" },
-      { policy_version: "0.1.0", trajectory_scope: pkg.trajectory_scope, declared_effects: ["planner_ask_only"] },
+      nlInputWithNoise as any,
+      {
+        policy_version: pkg.version,
+        trajectory_scope: {
+          ...pkg.trajectory_scope,
+          package_ref: "pkg://policy_nl_lineage@v1",
+          doc_url: "https://example.com/home/docs",
+          proximity: ["ep_source_01", "/home/user/secret.txt", "D:/tmp/leak.txt"],
+          raw_payload: "must_be_stripped",
+          host_path: "/home/user/.secret",
+        },
+        declared_effects: ["planner_ask_only"],
+      },
     );
     expect(nlProjection.fulfillment).toBe("natural_language");
     expect(nlProjection.option_id).toBe("opt_nl_1");
     expect(nlProjection.model_binding).toBe("legacy_model_parse_csv");
+    expect(nlProjection.policy_version).toBe("0.1.0");
+    expect(nlProjection.implementation_version).toBeNull();
+    expect(nlProjection.lin_version).toBe("0.1.0");
+    expect(nlProjection.declared_effects).toEqual(["planner_ask_only"]);
+    expect(nlProjection.trajectory_scope).toEqual({
+      ...pkg.trajectory_scope,
+      package_ref: "pkg://policy_nl_lineage@v1",
+      doc_url: "https://example.com/home/docs",
+    });
+    expect((nlProjection as any).raw_observation).toBeUndefined();
+    expect((nlProjection as any).raw_payload).toBeUndefined();
+    expect((nlProjection as any).secret).toBeUndefined();
+    expect((nlProjection as any).chain_of_thought).toBeUndefined();
+    expect(validatePublicOptionProjection(nlProjection)).toEqual({ ok: true, errors: [] });
 
-    const codeProjection = projectPublicOptionMetadata({ ...legacyOption, option_type: "atomic" });
+    const codeProjection = projectPublicOptionMetadata(
+      { ...legacyOption, option_type: "atomic" } as any,
+      { implementation_version: "1.0", declared_effects: ["memory_projection_read"] },
+    );
     expect(codeProjection.fulfillment).toBe("implementation");
+    expect(codeProjection.implementation_version).toBe("1.0");
+    expect(codeProjection.policy_version).toBeNull();
+    expect(codeProjection.lin_version).toBe("1.0");
+    expect(codeProjection.declared_effects).toEqual(["memory_projection_read"]);
     for (const key of Object.keys(legacyOption)) {
       expect(codeProjection).toHaveProperty(key);
     }
+    expect(validatePublicOptionProjection(codeProjection)).toEqual({ ok: true, errors: [] });
+    expect(validatePublicOptionProjection({
+      ...nlProjection,
+      fulfillment: "implementation",
+    }).ok).toBe(false);
+    expect(validatePublicOptionProjection({
+      ...nlProjection,
+      trajectory_scope: { secret: "leaked" },
+    }).ok).toBe(false);
+    expect(validatePublicOptionProjection({
+      ...nlProjection,
+      trajectory_scope: { note: "see /home/user/secret.txt" },
+    }).ok).toBe(false);
 
-    // AUDIT-00: deterministic audit_id & verdict_key, source-episode exclusion, single conclusive verdict
+    // AUDIT-00 (identity/verdict contract; runtime fan-out deferred to PR03A/PR04A AUDIT-01..10):
     const predicateHash = computePredicateHash({
       expected_effects: pkg.expected_effects,
       failure_evidence: pkg.failure_evidence,
@@ -938,7 +1124,7 @@ describe("PR01A Stage A schema 14 migration and contracts", () => {
         evaluation_episode_id: "ep_heldout_gamma",
       }),
       ...auditInput,
-      selected_option_id: "legacy_parse_csv",
+      selected_option_id: "cand_opt_code_01",
       compatibility_version: "compat-v0.1",
       evidence_mode: "real",
       status: "supporting",
@@ -964,58 +1150,329 @@ describe("PR01A Stage A schema 14 migration and contracts", () => {
       existing_conclusive_verdict_keys: new Set([audit.verdict_key]),
     }).ok).toBe(false);
 
-    // HORN-00: fixed rule boundary, generated rules and R4 blocked
-    for (const fixedId of ["affected", "guidance_eligible", "option_retrievable", "contested"]) {
+    // HORN-00 (PR01 contract boundary only: fixed rule IDs, read-only projection, and non-transfer of authority;
+    // full Cozo Mem/RocksDB query execution and dependency propagation are deferred to PR02B/PR04B HORN-01..04 & PROP-01..06):
+    const noAuthorityTransfer = {
+      transfers_support: false,
+      grants_canonical_fact_status: false,
+      expands_mandate: false,
+      expands_budget: false,
+      grants_execution_authority: false,
+    };
+    for (const fixedId of ["affected", "guidance_eligible", "option_retrievable", "contested"] as const) {
       expect(validateFixedHornRuleBoundary({ rule_id: fixedId, generated: false, rule_version: FIXED_HORN_RULES_VERSION }))
         .toEqual({ ok: true, errors: [] });
+      expect(validateFixedHornConsequence({
+        rule_id: fixedId,
+        rule_version: FIXED_HORN_RULES_VERSION,
+        generated: false,
+        read_only: true,
+        authority_effects: noAuthorityTransfer,
+      })).toEqual({ ok: true, errors: [] });
     }
     expect(validateFixedHornRuleBoundary({ rule_id: "affected", generated: true }).ok).toBe(false);
     expect(validateFixedHornRuleBoundary({ rule_id: "R4", generated: false }).ok).toBe(false);
+    expect(validateFixedHornRuleBoundary({ rule_id: "affected", unsafe_recursion: true }).ok).toBe(false);
+    expect(validateFixedHornRuleBoundary({ rule_id: "affected", raw_cozoscript: "?[x] := *facts{id}" }).ok).toBe(false);
+    expect(validateFixedHornConsequence({
+      rule_id: "affected",
+      rule_version: FIXED_HORN_RULES_VERSION,
+      generated: false,
+      read_only: false,
+      authority_effects: noAuthorityTransfer,
+    }).ok).toBe(false);
+    expect(validateFixedHornConsequence({
+      rule_id: "affected",
+      rule_version: FIXED_HORN_RULES_VERSION,
+      generated: false,
+      read_only: true,
+      authority_effects: { ...noAuthorityTransfer, transfers_support: true },
+    }).ok).toBe(false);
+    expect(validateFixedHornConsequence({
+      rule_id: "option_retrievable",
+      rule_version: FIXED_HORN_RULES_VERSION,
+      generated: false,
+      read_only: true,
+      authority_effects: { ...noAuthorityTransfer, grants_execution_authority: true },
+    }).ok).toBe(false);
 
-    // WHY-00: sanitized why-provenance round-trip & sensitive/path rejection
+    // WHY-00 (substantive merge-parent + generator/validator/evaluation provenance chain; runtime lineage in PR04B MERGE-01..05 & WHY-01..04):
     const whyChain: WhyProvenanceLink[] = [
-      { kind: "source", ref: "ep_source_01", version: "1.0", hash: null },
-      { kind: "merge", ref: "pol_nl_lineage", version: "0.1.0", hash: normalizedHash, parent_refs: [] },
-      { kind: "audit", ref: audit.audit_id, version: "compat-v0.1", hash: predicateHash },
-      { kind: "approval", ref: "appr_01", version: "1.0", hash: null },
-      { kind: "fulfillment", ref: "opt_evt_gamma_01", version: "1.0", hash: null },
-      { kind: "propagation", ref: "affected", version: FIXED_HORN_RULES_VERSION, hash: null },
+      {
+        kind: "source",
+        ref: "ep_source_01",
+        version: "1.0",
+        hash: sha256Placeholder("ep_source_01"),
+        metadata: {
+          source_kind: "trajectory",
+          evidence_mode: "sidecar",
+          package_ref: "pkg://policy_nl_lineage@v1",
+          doc_url: "https://example.com/home/docs",
+        },
+      },
+      {
+        kind: "merge",
+        ref: "pol_nl_lineage",
+        version: "0.2.0",
+        hash: normalizedHash,
+        parent_refs: ["pol_nl_lineage_a@0.1.0", "pol_nl_lineage_b@0.1.0"],
+        metadata: {
+          generator_ref: "extractor_v0.1",
+          validator_version: "validator_v0.1",
+          merge_rule_version: "merge_v0.1",
+          source_episodes: "ep_source_01,ep_source_02",
+        },
+      },
+      {
+        kind: "audit",
+        ref: audit.audit_id,
+        version: "compat-v0.1",
+        hash: predicateHash,
+        parent_refs: [audit.verdict_key],
+        metadata: { evaluation_episode_id: "ep_heldout_gamma", verdict: "supporting" },
+      },
+      {
+        kind: "approval",
+        ref: "appr_host_01",
+        version: "1.0",
+        hash: null,
+        metadata: { mandate_ref: "mandate_01" },
+      },
+      {
+        kind: "fulfillment",
+        ref: "opt_evt_gamma_01",
+        version: "1.0",
+        hash: null,
+        metadata: { planner_event_id: "pe_gamma_01", model_id: "cand_model_code_01" },
+      },
+      {
+        kind: "propagation",
+        ref: "affected",
+        version: FIXED_HORN_RULES_VERSION,
+        hash: null,
+        parent_refs: ["just_ed9169a9-bbd2-4d71-b422-1eb946462c6f"],
+      },
     ];
-    expect(validateWhyProvenanceChain(whyChain)).toEqual({ ok: true, errors: [] });
+    expect(validateWhyProvenanceChain(whyChain, { require_complete_chain: true })).toEqual({ ok: true, errors: [] });
+    expect(validateWhyProvenanceChain([
+      { kind: "merge", ref: "pol_nl_lineage", version: "0.2.0", hash: normalizedHash, parent_refs: [], metadata: { validator_version: "v1" } },
+    ]).ok).toBe(false);
+    expect(validateWhyProvenanceChain([
+      { kind: "merge", ref: "pol_nl_lineage", version: "0.2.0", hash: normalizedHash, parent_refs: ["/home/user/pol_a.json"], metadata: { validator_version: "v1" } },
+    ]).ok).toBe(false);
     expect(validateWhyProvenanceChain([
       { kind: "source", ref: "/home/user/secret.txt", version: null, hash: null },
     ]).ok).toBe(false);
     expect(validateWhyProvenanceChain([
+      { kind: "source", ref: "D:/tmp/secret.txt", version: null, hash: null },
+    ]).ok).toBe(false);
+    expect(validateWhyProvenanceChain([
+      { kind: "source", ref: "file:///home/user/secret.txt", version: null, hash: null },
+    ]).ok).toBe(false);
+    expect(validateWhyProvenanceChain([
       { kind: "source", ref: "ep_01", version: null, hash: null, metadata: { raw_payload: "secret" } },
     ]).ok).toBe(false);
+    expect(validateWhyProvenanceChain([null as any]).ok).toBe(false);
 
-    // S8-01: held-out leakage and null generator_score
-    const validRun: LearningRun = {
+    // S8-01 & ADR 0.5.1 Section 6.2: LearningRun cardinality, embedded audits, distinct modes, release gate, and held-out leakage
+    const expectedTransition: StateTransition = {
+      pre_state_ref: "state_pre_gamma_01",
+      anticipated_post_state: { status: "repaired" },
+      actual_post_state: null,
+      postconditions: ["lineage_complete"],
+      invariants: ["r4_blocked"],
+      critique_ref: null,
+      drift_ref: null,
+    };
+    const observedTransition: StateTransition = {
+      pre_state_ref: "state_pre_gamma_01",
+      anticipated_post_state: { status: "repaired" },
+      actual_post_state: { status: "repaired" },
+      postconditions: ["lineage_complete"],
+      invariants: ["r4_blocked"],
+      critique_ref: null,
+      drift_ref: null,
+    };
+    const validReleaseRun: LearningRun = {
       learning_run_id: "lrun_01",
+      candidate_id: concrete.candidate_id,
+      candidate_version: "1.0",
+      evaluation_episode_id: "ep_heldout_gamma",
       candidate: {
         candidate_kind: "concrete_option",
-        subtask: legacySubtask,
-        option: legacyOption,
-        model: legacyModel,
+        subtask: concrete.proposed_subtask as any,
+        option: concrete.proposed_option as any,
+        model: concrete.proposed_model as any,
         premise_ids: [],
         package_ref: "pkg://markdown-note@v1",
-        approval_ref: null,
+        approval_ref: "appr_host_01",
       },
       baseline_id: "stage-a-baseline",
+      learning_evidence_mode: "sidecar",
+      evaluation_evidence_mode: "real",
       learning_evidence_refs: ["ep_alpha", "ep_beta"],
-      held_out_evidence_refs: ["ep_gamma", "ep_delta"],
-      expected_transition: null,
-      observed_transition: null,
+      held_out_evidence_refs: ["ep_heldout_gamma", "ep_heldout_delta"],
+      audits: [audit],
+      expected_transition: expectedTransition,
+      observed_transition: observedTransition,
       outcome: { status: "success", independent_evidence_ref: "opt_evt_gamma_01", generator_score: null },
     };
-    expect(validateLearningRunIndependence(validRun)).toEqual({ ok: true, errors: [] });
+    expect(validateLearningRunIndependence(validReleaseRun, { source_episode_ids: ["ep_source_01"] }))
+      .toEqual({ ok: true, errors: [] });
+    expect(validateLearningRunForRelease(validReleaseRun, { source_episode_ids: ["ep_source_01"] }))
+      .toEqual({ ok: true, errors: [] });
+
+    // Negative: held-out leakage, evaluation episode in learning refs, and non-null generator_score
     expect(validateLearningRunIndependence({
-      ...validRun,
+      ...validReleaseRun,
       held_out_evidence_refs: ["ep_alpha"],
     }).ok).toBe(false);
     expect(validateLearningRunIndependence({
-      ...validRun,
-      outcome: { ...validRun.outcome, generator_score: 0.9 as any },
+      ...validReleaseRun,
+      learning_evidence_refs: ["ep_alpha", "ep_heldout_gamma"],
+    }).ok).toBe(false);
+    expect(validateLearningRunIndependence({
+      ...validReleaseRun,
+      outcome: { ...validReleaseRun.outcome, independent_evidence_ref: "ep_alpha" },
+    }).ok).toBe(false);
+    expect(validateLearningRunIndependence({
+      ...validReleaseRun,
+      outcome: { ...validReleaseRun.outcome, independent_evidence_ref: "ep_source_01" },
+    }, { source_episode_ids: ["ep_source_01"] }).ok).toBe(false);
+    expect(validateLearningRunIndependence({
+      ...validReleaseRun,
+      outcome: { ...validReleaseRun.outcome, generator_score: 0.9 as any },
+    }).ok).toBe(false);
+
+    // Negative: embedded audit candidate_id / version / episode / mode mismatch & cross-run duplicate conclusive verdict
+    expect(validateLearningRunIndependence({
+      ...validReleaseRun,
+      audits: [null as any],
+    }).ok).toBe(false);
+    expect(validateLearningRunIndependence({
+      ...validReleaseRun,
+      audits: [{ ...audit, candidate_id: "cand_other" }],
+    }).ok).toBe(false);
+    expect(validateLearningRunIndependence({
+      ...validReleaseRun,
+      audits: [{ ...audit, candidate_version: "2.0" }],
+    }).ok).toBe(false);
+    expect(validateLearningRunIndependence({
+      ...validReleaseRun,
+      audits: [{ ...audit, evaluation_episode_id: "ep_other" }],
+    }).ok).toBe(false);
+    expect(validateLearningRunIndependence({
+      ...validReleaseRun,
+      audits: [{ ...audit, evidence_mode: "sidecar" }],
+    }).ok).toBe(false);
+    expect(validateLearningRunIndependence(validReleaseRun, {
+      existing_conclusive_verdict_keys: new Set([audit.verdict_key]),
+    }).ok).toBe(false);
+
+    // Negative: duplicate conclusive verdict per verdict_key within LearningRun.audits
+    const secondEventInput = { ...auditInput, selected_option_event_id: "opt_evt_gamma_02" };
+    const secondConclusiveAudit: PrequentialAudit = {
+      ...audit,
+      audit_id: deriveAuditId(secondEventInput),
+      selected_option_event_id: "opt_evt_gamma_02",
+      status: "contradictory",
+    };
+    expect(validateLearningRunIndependence({
+      ...validReleaseRun,
+      audits: [audit, secondConclusiveAudit],
+    }).ok).toBe(false);
+
+    // Negative: mixed modes within learning or evaluation evidence sets
+    expect(validateLearningRunIndependence(validReleaseRun, {
+      learning_envelope_modes: ["sidecar", "real"],
+    }).ok).toBe(false);
+    expect(validateLearningRunIndependence(validReleaseRun, {
+      evaluation_envelope_modes: ["real", "sidecar"],
+    }).ok).toBe(false);
+
+    // Negative: non-real evaluation can pass non-release checks (if audits match mode), but MUST fail release gate
+    const sidecarEvalRun: LearningRun = {
+      ...validReleaseRun,
+      evaluation_evidence_mode: "sidecar",
+      audits: [{ ...audit, evidence_mode: "sidecar" }],
+    };
+    expect(validateLearningRunIndependence(sidecarEvalRun)).toEqual({ ok: true, errors: [] });
+    expect(validateLearningRunForRelease(sidecarEvalRun).ok).toBe(false);
+
+    // Negative: release requires approval_ref, valid StateTransition post-state & matching pre_state_ref, and exact procedure execution
+    expect(validateLearningRunForRelease({
+      ...validReleaseRun,
+      candidate: { ...validReleaseRun.candidate, approval_ref: null },
+    }).ok).toBe(false);
+    expect(validateLearningRunForRelease({
+      ...validReleaseRun,
+      observed_transition: { ...observedTransition, actual_post_state: null },
+    }).ok).toBe(false);
+    expect(validateLearningRunForRelease({
+      ...validReleaseRun,
+      observed_transition: { ...observedTransition, pre_state_ref: "state_pre_other" },
+    }).ok).toBe(false);
+    expect(validateLearningRunForRelease({
+      ...validReleaseRun,
+      audits: [{ ...audit, selected_option_id: "legacy_parse_csv" }],
+    }).ok).toBe(false);
+
+    // Positive & Negative: trajectory_policy candidate through LearningRun release validation
+    const nlCandForRun = makeSampleCandidate({ candidate_kind: "trajectory_policy", idempotency_key: "idem_nl_run" });
+    const nlAuditInput = {
+      candidate_id: nlCandForRun.candidate_id,
+      candidate_version: "0.1.0",
+      evaluation_episode_id: "ep_nl_heldout_gamma",
+      selected_option_event_id: "opt_evt_nl_gamma_01",
+      predicate_hash: predicateHash,
+    };
+    const nlAudit: PrequentialAudit = {
+      audit_id: deriveAuditId(nlAuditInput),
+      verdict_key: deriveVerdictKey({
+        candidate_id: nlCandForRun.candidate_id,
+        candidate_version: "0.1.0",
+        evaluation_episode_id: "ep_nl_heldout_gamma",
+      }),
+      ...nlAuditInput,
+      selected_option_id: "cand_opt_nl_01",
+      compatibility_version: "compat-v0.1",
+      evidence_mode: "real",
+      status: "supporting",
+      provenance_refs: ["opt_evt_nl_gamma_01"],
+    };
+    const validNlReleaseRun: LearningRun = {
+      ...validReleaseRun,
+      learning_run_id: "lrun_nl_01",
+      candidate_id: nlCandForRun.candidate_id,
+      candidate_version: "0.1.0",
+      evaluation_episode_id: "ep_nl_heldout_gamma",
+      candidate: {
+        candidate_kind: "trajectory_policy",
+        subtask: nlCandForRun.proposed_subtask as any,
+        option: nlCandForRun.proposed_option as any,
+        model: nlCandForRun.proposed_model as any,
+        premise_ids: [],
+        package_ref: nlCandForRun.package_ref,
+        approval_ref: "appr_host_nl_01",
+      },
+      held_out_evidence_refs: ["ep_nl_heldout_gamma"],
+      audits: [nlAudit],
+      outcome: { status: "success", independent_evidence_ref: "opt_evt_nl_gamma_01", generator_score: null },
+    };
+    expect(validateLearningRunForRelease(validNlReleaseRun, { source_episode_ids: ["ep_source_01"] }))
+      .toEqual({ ok: true, errors: [] });
+    expect(validateLearningRunForRelease({
+      ...validNlReleaseRun,
+      candidate: { ...validNlReleaseRun.candidate, candidate_kind: "concrete_option" },
+    }).ok).toBe(false);
+
+    // Negative: source episode excluded at LearningRun level
+    expect(validateLearningRunIndependence(validReleaseRun, {
+      source_episode_ids: ["ep_heldout_gamma"],
     }).ok).toBe(false);
   });
 });
+
+function sha256Placeholder(label: string): string {
+  return `sha256_${label}`;
+}

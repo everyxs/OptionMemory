@@ -1,4 +1,4 @@
-# 14_procedural_candidates.cozo — Stage A governed procedural candidate intake (spec 0.5.0)
+# 14_procedural_candidates.cozo — Stage A governed procedural candidate intake (spec 0.5.1)
 # A row here is a proposal only (approval_ref=null, package_hash=null initially), never an approved or executable Option.
 # candidate_kind: concrete_option | trajectory_policy
 # source_kind:    markdown | skill | csv | jsonl | trajectory
