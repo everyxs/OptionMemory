@@ -828,7 +828,11 @@ describe("PR01A Stage A schema 14 migration and contracts", () => {
 
       // 5. Reject dangling symlink pointing inside dataDir and --offline without --rollback
       const danglingLink = resolve(rootDir, "dangling-backup-link");
-      await symlink(resolve(isolatedDataDir, "future-nested-backup"), danglingLink);
+      await symlink(
+        resolve(isolatedDataDir, "future-nested-backup"),
+        danglingLink,
+        process.platform === "win32" ? "junction" : "dir",
+      );
       const danglingGuard = await runMigrationCli([
         "--data", isolatedDataDir,
         "--backup", danglingLink,
