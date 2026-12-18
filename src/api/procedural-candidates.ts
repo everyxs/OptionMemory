@@ -1597,6 +1597,25 @@ export async function proposePolicyMerge(input: ProposePolicyMergeInput): Promis
     }
   }
 
+  const mergedParentKeys = input.merged_package.parent_policy_refs.map(
+    (ref) => `${ref.policy_id}@${ref.version}`,
+  );
+  if (
+    mergedParentKeys.length !== seenParentKeys.size ||
+    new Set(mergedParentKeys).size !== mergedParentKeys.length ||
+    mergedParentKeys.some((key) => !seenParentKeys.has(key))
+  ) {
+    return {
+      gate: "blocked",
+      candidate_id: "",
+      reused: false,
+      requires_reevaluation: true,
+      material_changes: [],
+      deduplicated_source_episodes: [],
+      reason: "merged package parent_policy_refs must exactly match the declared parent policy IDs/versions without duplicates",
+    };
+  }
+
   // Reject merging any revoked parent policy version
   const allOptions = await getMemoryClient().listOptions();
   for (const parent of input.parent_packages) {

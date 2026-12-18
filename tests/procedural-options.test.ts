@@ -621,6 +621,27 @@ describe("PR02A unified NL fulfillment, immutable merges, and scoped propagation
     });
     expect(overwriteAttempt.gate).toBe("blocked");
 
+    const extraParentPkg = makePolicyPackage({
+      ...mergedPkg,
+      parent_policy_refs: [
+        ...mergedPkg.parent_policy_refs,
+        { policy_id: "pol_merge_unexpected", version: "9.9.9" },
+      ],
+      provenance: { ...mergedPkg.provenance },
+    });
+    const extraParentAttempt = await proposePolicyMerge({
+      parent_packages: [parentA, parentB],
+      merged_package: extraParentPkg,
+      proposed_subtask: mergedBundle.subtask,
+      proposed_option: mergedBundle.option,
+      proposed_model: mergedBundle.model,
+      package_ref: "pkg://pol_merge_extra@0.2.0",
+      evidence_mode: "sidecar",
+      namespace: "stage-a-nl",
+      idempotency_key: "idem_merge_extra_parent",
+    });
+    expect(extraParentAttempt.gate).toBe("blocked");
+
     // Cross-principal merge and duplicate source_episode_ids MUST block
     const crossPrincipalB = makePolicyPackage({
       policy_id: "pol_merge_bob",
