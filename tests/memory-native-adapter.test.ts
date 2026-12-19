@@ -1,6 +1,11 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { setMemoryClient } from "../src/api/memory";
-import { registerModel, registerOption, registerSubtask } from "../src/api/registry";
+import {
+  approveProceduralCandidate,
+  computeSkillPackageHash,
+  identifyProceduralCandidate,
+  registerApprovedCandidate,
+} from "../src/api/procedural-candidates";
 import { registerPlanner } from "../src/api/planner-registry";
 import { beginPlanRun, beginSubtaskExecution, getExecutionTrace } from "../src/api/telemetry";
 import { submitPlannerDecision } from "../src/runtime/planner";
@@ -20,17 +25,17 @@ const controllers = new Map<string, AbortController>();
 
 beforeAll(async () => {
   setMemoryClient(client);
-  await registerSubtask({
+  const nativeSubtask = {
     subtask_id: subtaskId,
     goal: "Minimal NativeAdapter proof",
-    context: {},
+    context: { namespace: "native-adapter-test", principal_id: null },
     status: "active",
     utility_queries: 0,
     lin_source: "native-adapter-test",
     lin_version: "1.0",
     lin_theta: null,
     lin_actor: "vitest",
-  });
+  };
   await registerPlanner({
     planner_id: plannerId,
     claim: "NativeAdapter test Planner",
@@ -53,11 +58,11 @@ beforeAll(async () => {
     verify: "planner-schema-v0.1",
     status: "active",
   });
-  await registerOption({
+  const nativeOption = {
     option_id: optionId,
     claim: "Minimal native read-only Skill",
     layer: "option",
-    option_type: "atomic",
+    option_type: "atomic" as const,
     template_id: null,
     i_preconditions: {},
     pi_type: "skill",
@@ -83,8 +88,8 @@ beforeAll(async () => {
       properties: { mode: { type: "string" }, key: { type: "string" } },
       additionalProperties: false,
     },
-  });
-  await registerModel({
+  };
+  const nativeModel = {
     model_id: modelId,
     option_id: optionId,
     claim: "uncalibrated",
@@ -108,7 +113,39 @@ beforeAll(async () => {
     reasoning_spec: null,
     evidence_spec: { required: ["real"] },
     evaluation_spec: null,
+  };
+  const nativeFiles = [{ relativePath: "SKILL.md", content: "# Native read-only test skill\n" }];
+  const nativeIdentified = await identifyProceduralCandidate({
+    source_kind: "skill",
+    source_ref: "native-adapter-test/SKILL.md",
+    task_signature: { goal: nativeSubtask.goal, applicable_scope: { allowed_effects: ["execute"] } },
+    proposed_subtask: nativeSubtask,
+    proposed_option: nativeOption,
+    proposed_model: nativeModel,
+    package_ref: "pkg://native-read-only@v1",
+    evidence_mode: "real",
+    namespace: "native-adapter-test",
+    idempotency_key: "idem_native_adapter_test",
   });
+  expect(nativeIdentified.gate).toBe("pass");
+  expect((await approveProceduralCandidate({
+    candidate_id: nativeIdentified.candidate_id,
+    actor: "vitest",
+    approval_ref: "appr_native_adapter_test",
+  })).gate).toBe("pass");
+  expect((await registerApprovedCandidate({
+    candidate_id: nativeIdentified.candidate_id,
+    package_hash: computeSkillPackageHash(nativeFiles),
+    package_files: nativeFiles,
+    mandate: {
+      scope: { option_ids: [optionId], allowed_effects: ["execute"] },
+      policy_version: "native-adapter-v1",
+      source_actor: "native-test",
+      strength: "explicit",
+      mode: "enforce",
+      budget: { max_steps: 10 },
+    },
+  })).gate).toBe("pass");
   registerNativeSkillOption("skill", "native-read-only@v1", async (args, context) => {
     const key = String(args.key);
     calls.push(key);

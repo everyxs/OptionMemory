@@ -26,7 +26,7 @@ export async function executeOptionMemoryTool(name: OptionMemoryToolName, input:
       return memory_retract(args.id, { actor: args.actor });
     }
     case "propose_option":
-      return registerOption(z.object(OPTIONMEMORY_TOOL_CONTRACTS.propose_option.args).parse(input));
+      return registerOption(z.object(OPTIONMEMORY_TOOL_CONTRACTS.propose_option.args).parse(input), { viaTool: true });
     case "settle": {
       const { option_id, ...args } = z.object(OPTIONMEMORY_TOOL_CONTRACTS.settle.args).parse(input);
       return settle(option_id, args);
