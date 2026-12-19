@@ -129,7 +129,7 @@ Use `devNotes/stage-a/README.md` for the exact isolated setup, shared implementa
 
 ## 5. Copy-paste PR instructions
 
-Each prompt is intentionally short. Give one prompt to a coding agent and require it to read the linked spec and test plan before implementing. Authors run their own tests; there is no cross-review. Every PR also includes its assigned unified-observation deliverables, tests, and checkpoints in §5A and the 0.5.0 specifications.
+Each prompt is intentionally short. Give one prompt to a coding agent and require it to read the linked spec and test plan before implementing. Authors run their own tests; there is no cross-review. Every PR also includes its assigned unified-observation deliverables, tests, and checkpoints in §5A and the delegated-authority deliverables in §5D and the 0.6.0 specifications.
 
 ### PR01A — Line 1: lifecycle ADR, schema, and migration (Days 1–2)
 
@@ -567,7 +567,7 @@ Extend `scripts/stage_a_learning_acceptance.ts` and its existing result schema/p
 - **W14 gate:** the experienced reviewer independently reruns RocksDB and real-host scenarios, inspects actual rows/logs, verifies zero cross-namespace/principal leaks, unauthorized effects, personal evidence persisted without consent, sensitive injections, unconfirmed injections, or prompt-derived authority. Any failed gate blocks merge.
 - **Post-merge/W16:** rerun build/tests and both acceptance scripts on `main`. At the full W16 gate, revalidate observation correction, restart, retention/erasure, lineage, and remote-evidence authority after the remaining W16 work. Remote imported evidence cannot silently become native user confirmation.
 
-The canonical details are in `devNotes/stage-a/pr01-contracts.md`, `pr01-tests.md`, `pr02-lifecycle.md`, `pr03-evidence-adapters.md`, `pr04-learning-planner.md`, `pr05-acceptance.md`, and `review.md` at specification version **0.5.0**. All observation scenarios follow `iterative-testing.md`: record fixtures, expected failures, iterations, classifications, actual evidence, and limitations; no planned test or pass token is an acceptance claim before execution.
+The canonical details are in `devNotes/stage-a/pr01-contracts.md`, `pr01-tests.md`, `pr02-lifecycle.md`, `pr03-evidence-adapters.md`, `pr04-learning-planner.md`, `pr05-acceptance.md`, and `review.md` at specification version **0.6.0**. All observation scenarios follow `iterative-testing.md`: record fixtures, expected failures, iterations, classifications, actual evidence, and limitations; no planned test or pass token is an acceptance claim before execution.
 
 ## 5B. Concrete evidence and implementation-reuse refinement (all PRs)
 
@@ -658,6 +658,32 @@ Use `devNotes/stage-a/procedural-options-tests.md` for STEP, POL, RET, MERGE, DE
 Require `stepwise_option_extraction`, `prequential_candidate_fanout`, `provenance_scoped_propagation`, `nl_option_decision_gate`, `nl_option_fulfillment_evidence`, `deterministic_procedural_retrieval`, `policy_merge_and_why_lineage`, `negative_delayed_evaluation`, and `nl_tool_authority_preserved` in addition to every earlier result field. No new acceptance script, host tool, decision type, or pass token is introduced.
 
 At M0, approve unified Option/Planner schemas, inference effects/budget/privacy, package identity, fulfillment adapter, audit identities, fixed Horn rules, and provenance. At PR04, both lines provide independent self-test packages and actual row/event IDs for all existing and new scenarios. At W14, independently reproduce code and NL fulfillment, fan-out evaluation, delayed feedback, restart/replay, and propagation on isolated RocksDB and real hosts. Positive NL acceptance cannot be satisfied by a missing-handler test or generated prose.
+
+## 5D. Delegated authority and automatic/escalated learning (all PRs)
+
+Stage A uses standing mandates to avoid repeated operator prompts without making prompts or LLM output authoritative. A standing mandate is an operator-authorized host policy with issuer, policy version, namespace, principal, task family, implementation/policy family, effects, budgets, permitted automatic transitions, expiry, and revocation state. `approval_ref` resolves to either an `operator` or `policy_auto` decision bound to the exact candidate/version, package hash, scope, and policy version.
+
+```text
+Validated observation → automatic proposal
+→ operator or standing-policy approval
+→ registration / Planner execution / settlement / release
+   (each transition automatic only when its standing mandate permits it)
+→ automatic safety demotion when required
+```
+
+New executable code, new implementation families, expanded namespace/principal/effects/budgets, missing consent, material changes, and unresolved conflicts require bounded operator escalation. Automatic settlement still requires independent non-source native evidence and historical verdict uniqueness. Static documents may remain projections. Declarative automatic admission uses only FactCandidate → S6/ν-gate → facts + J/≺ and existing revision APIs, never procedural approval, Option/Model probation, STOMP settlement, or `active_release`.
+
+Use shared DEL-01–06 from `devNotes/stage-a/concrete-learning-tests.md` for automatic declarative admission, delegated procedural approval/registration, escalation, automatic execution/settlement, material-change invalidation, and safe demotion/replay. Record standing policy and approval IDs, candidate/package/scope hashes, execution/evaluation/verdict/release IDs, and prompt IDs where escalation occurs. Unknown numeric values remain null/uncalibrated.
+
+PR ownership additions:
+
+- **PR01A/B:** ADR and evidence contracts for standing mandates and both approval forms; no new approval relation or Schema 15.
+- **PR02A/B:** lifecycle evidence validation, complete trajectory scope, authoritative settlement history, and operator/automatic annotations. PR02A does not implement the learning automation engine.
+- **PR03A/B:** host approval resolution, execution mandates, sandbox/permission mapping, automatic validated observation/classification, and controlled fulfillment.
+- **PR04A/B:** standing-policy evaluation for low-risk approval/execution/settlement/release, exception-only prompts, automatic declarative admission, and delegated held-out packages.
+- **PR05A/B:** real-host no-prompt and escalation acceptance, unauthorized-automation negatives, result fields `delegated_authority_validated`, `automatic_low_risk_lifecycle`, `operator_escalation_paths`, `declarative_policy_admission`, and `unauthorized_automation_blocked`, plus bilingual behavior documentation.
+
+The former blanket prohibition on auto-registration/auto-publish becomes a prohibition on **unauthorized automatic registration/publication**. All other Stage A invariants, independent evaluation requirements, tool counts, R4 boundaries, and review gates remain in force.
 
 ## 6. Review and acceptance
 

@@ -3,7 +3,7 @@ lang: en
 canonical: devNotes/stage-a/pr01-tests.md
 translation_status: reviewed
 owner: Line 1 (migration) and Line 2 (evidence fixtures)
-spec_version: 0.5.0
+spec_version: 0.6.0
 status: in_iteration
 change_control: Follow iterative-testing.md
 source_commit: ec6e40c
@@ -130,6 +130,12 @@ Before PR03 classification and PR04 learning/prompt work begins, the experienced
 - An NL Option that bypasses Decision Gate, invokes tools directly, executes through an unregistered handler, or claims validation from a different policy or implementation's execution.
 - Support inherited without direct compatible evidence, duplicated merge votes, or arbitrary generated Horn-rule activation.
 
+## Delegated authority contract tests (0.6.0)
+
+Add fixtures and validation cases for operator and `policy_auto` evidence without creating an approval store. Cover valid, expired, revoked, wrong-scope, wrong-package, wrong-principal, and replayed standing mandates. Assert that opaque approval strings and LLM-generated approval text are rejected.
+
+Use the shared DEL-01–06 scenarios in `concrete-learning-tests.md`. PR01B owns the evidence shapes for standing-policy references, declarative-admission policies, source/verdict lineage, consent, and sanitized operator/automatic annotations. PR01A owns the ADR decisions and procedural validation contracts. Unknown numeric values remain null/uncalibrated in every fixture; no placeholder becomes a measurement.
+
 ## Change log
 
 - **0.1.0 (2026-11-21):** Initial test plan. Test iteration 0; no acceptance claim. Add discovered scenarios using the template in `iterative-testing.md`.
@@ -137,3 +143,5 @@ Before PR03 classification and PR04 learning/prompt work begins, the experienced
 - **0.3.0 (2026-11-23):** Replaced preference-only cases with OBS-C01–10 covering general declarative memories, all observation classifications, personal consent/identity, and prompt-to-gate boundaries. Test iteration 0; no implementation or acceptance claim.
 - **0.4.0 (2026-11-24):** Aligned the version marker with the concrete evidence and implementation-reuse increment; detailed scenarios are in `concrete-learning-tests.md`.
 - **0.5.0 (2026-11-24):** Added unified NL/implementation Option contracts, fan-out audit identities, fixed-Horn/provenance boundaries, and expanded M0 checkpoints. Test iteration 0; no implementation or acceptance claim.
+
+- **0.6.0 (delegated-authority refinement):** Added operator/`policy_auto`, standing-mandate validity/scope/replay, and shared DEL-01–06 evidence fixtures for procedural and declarative lanes. Planning only; no implementation or acceptance claim.

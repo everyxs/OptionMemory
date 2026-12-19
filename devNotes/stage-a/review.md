@@ -142,6 +142,23 @@ Post-merge, record `main` build/tests, both acceptance pass tokens, actual obser
 
 At the full W16 gate, re-run observation correction, restart, retention/erasure, and lineage acceptance after Markdown-lineage and remote-connector work. Imported remote evidence must preserve source authority and evidence mode and cannot silently become native user confirmation.
 
+## Delegated-authority review checkpoint (0.6.0)
+
+Review operator and `policy_auto` evidence as two valid approval forms. Do not require a user prompt for every candidate, and do not accept an opaque approval string or LLM approval claim. Require standing-mandate issuer/version, exact candidate/package/scope binding, transition permissions, expiry/revocation state, and idempotent host evidence.
+
+Independently reproduce DEL-01–06 from `concrete-learning-tests.md` on isolated Mem/RocksDB and required real hosts:
+
+- DEL-01 automatic declarative admission through S6/ν-gate with no Option/Model or `active_release`.
+- DEL-02 automatic low-risk procedural approval/registration and operator approval parity.
+- DEL-03 escalation for new code, expanded scope/effects/budgets, missing consent, material changes, and invalid policies.
+- DEL-04 automatic probation execution and settlement/release with independent non-source native evidence and historical verdict uniqueness.
+- DEL-05 material-change invalidation of prior automatic authority.
+- DEL-06 automatic safety demotion and duplicate-free restart/replay.
+
+Record standing policy ID/version, approval decision ID, candidate/package/scope hashes, execution/evaluation/verdict IDs, settlement/release IDs, and prompt IDs where escalation occurs. A no-prompt success path must include verifiable standing-mandate evidence. Any unauthorized automatic registration/publication, source-episode settlement, duplicate conclusive verdict, missing consent, or synthesized unknown measurement blocks merge.
+
+PR02A verifies lifecycle boundaries and evidence shape; PR03A resolves real host approval and execution permissions; PR04A owns learning automation; PR05A/B proves no-prompt and escalation behavior. Declarative automatic admission remains a separate Line 2 S6/ν-gate contract with existing revision authority.
+
 ## Sprint acceptance sign-off template
 
 ```text
@@ -171,6 +188,7 @@ Passive-learning acceptance: <evidence link>
 Unified-observation acceptance: <OBS-A/OBS-E evidence, observation/fact/candidate/prompt/hash IDs>
 Unified-option acceptance: <POL/RET/MERGE/DELAY/HORN/WHY/AUDIT/PROP/GATE-NL evidence, native code/NL execution, fan-out and propagation IDs>
 Migration/rollback: <evidence link>
+Delegated authority: <DEL-01–06 evidence, standing policy/approval IDs, no-prompt and escalation paths>
 Real-host evidence: <OpenCode/DSH links>
 Negative/security checks: <result>
 Post-merge main verification: <merge SHA and result>

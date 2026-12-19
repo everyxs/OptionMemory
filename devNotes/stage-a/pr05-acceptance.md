@@ -3,7 +3,7 @@ lang: en
 canonical: devNotes/stage-a/pr05-acceptance.md
 translation_status: reviewed
 owner: Line 1 (runtime acceptance) and Line 2 (evidence/regression/docs)
-spec_version: 0.5.0
+spec_version: 0.6.0
 status: in_iteration
 change_control: Follow iterative-testing.md
 source_commit: ec6e40c
@@ -82,7 +82,7 @@ Print `STAGE_A_LEARNING_PASS` only after the result file has been written and ev
 3. dataStore evidence is traceable to source, STOMP execution, and S8 evaluation.
 4. The unified observation and proactive-prompt vertical slices from PR04 pass before restart/replay checks.
 5. Existing memory capture/revise/recall and bilingual recall regression remain green.
-6. No forced seed, auto-registration, auto-publish, automatic `AGENTS.md` edit, direct mnestic write, or outcome-as-fact path.
+6. No forced seed, unauthorized automatic registration or publication, automatic `AGENTS.md` edit, direct mnestic write, or outcome-as-fact path. Automatic transitions require valid standing-mandate evidence, exact scope binding, independent evaluation, and complete replay lineage.
 7. R4 remains blocked and no certification, production SuperAgent, general multilingual semantic claim, or continuous-service claim is made.
 
 ## Unified observation acceptance
@@ -196,6 +196,26 @@ Use `devNotes/stage-a/procedural-options-tests.md` for the canonical STEP, POL, 
 - Do not pass with personal evidence persisted without consent, forced classification, prompt-derived authority, cross-namespace/principal leakage, missing real-host evidence, duplicate assets, or abstract-skill generation.
 - Do not pass with an NL gate/handler bypass, direct NL-to-tool execution, duplicate audit votes, support inherited without direct compatible evidence, arbitrary Horn activation, or validation of a distinct policy/implementation without its actual approved execution.
 
+## Delegated authority and no-prompt acceptance (0.6.0)
+
+Accept both automatic low-risk operation and operator escalation on real OpenCode and DSH sessions. DEL-01–06 in `concrete-learning-tests.md` are required for both procedural and declarative lanes. Unauthorized automatic registration/publication remains a merge blocker.
+
+Require these additional result fields only after actual rows, host logs, and evidence references verify them:
+
+```json
+{
+  "delegated_authority_validated": true,
+  "automatic_low_risk_lifecycle": true,
+  "operator_escalation_paths": true,
+  "declarative_policy_admission": true,
+  "unauthorized_automation_blocked": true
+}
+```
+
+Record standing policy ID/version, operator or `policy_auto` approval decision ID, candidate/package/scope hashes, probation execution ID, independent evaluation event IDs, verdict keys, settlement/release IDs, prompt/escalation IDs where applicable, and demotion/replay IDs. A no-prompt happy path must include valid standing-mandate evidence; a prompt path must demonstrate why escalation was required.
+
+Expired/revoked policies, new executable code, expanded scope/effects/budgets, missing consent, material changes, source-episode evaluation, duplicate verdicts, and LLM-generated approval claims must not pass. Declarative automatic admission must use FactCandidate → S6/ν-gate and existing revision APIs, with no Option/Model or `active_release` artifacts.
+
 ## Change log
 
 - **0.1.0 (2026-11-21):** Initial specification. Test iteration 0; no acceptance claim. Refine only through `iterative-testing.md` with classified results and linked evidence.
@@ -203,3 +223,5 @@ Use `devNotes/stage-a/procedural-options-tests.md` for the canonical STEP, POL, 
 - **0.3.0 (2026-11-23):** Added OBS-A01–10 and OBS-E01–06 for unified observation classification, general declarative memories, consent/identity, proactive prompts, mixed candidates, and gate-separated acceptance. No acceptance claim.
 - **0.4.0 (2026-11-24):** Made concrete verified-trajectory reuse the primary acceptance scenario, added native independent evaluation/source-exclusion/no-duplicate/no-abstract checks, and moved abstract procedural generation to Stage B.
 - **0.5.0 (2026-11-24):** Added unified Decision-Gated NL/implementation Options, prequential fan-out, deterministic retrieval, delayed evidence, and scoped Horn/provenance propagation with real-host acceptance requirements.
+
+- **0.6.0 (delegated-authority refinement):** Replaced blanket auto-registration/auto-publish prohibition with unauthorized-automation prohibition. Added real-host no-prompt and escalation paths, DEL-01–06, delegated-authority result fields/evidence IDs, and declarative-admission acceptance. No acceptance claim before execution.

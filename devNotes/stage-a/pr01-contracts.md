@@ -3,7 +3,7 @@ lang: en
 canonical: devNotes/stage-a/pr01-contracts.md
 translation_status: reviewed
 owner: Line 1 (ADR/schema/migration) and Line 2 (S6/S7/S8 evidence contracts)
-spec_version: 0.5.0
+spec_version: 0.6.0
 status: in_iteration
 change_control: Follow iterative-testing.md
 source_commit: ec6e40c
@@ -75,7 +75,7 @@ Allowed values:
 - `status`: `proposed | approved | registered | rejected | evaluating | dormant`.
 - `evidence_mode`: `real | simulated | sidecar`.
 - `package_hash`: always `null` until registration computes and verifies the immutable implementation or policy-package hash.
-- `approval_ref`: `null` until explicit approval.
+- `approval_ref`: `null` until verifiable operator or standing-policy approval.
 
 ## TypeScript contracts
 
@@ -399,6 +399,16 @@ The lifecycle/learning ADR must additionally resolve:
 - Do not mark later acceptance scripts as passing.
 - Stop and request domain review if registration or evidence models must change.
 
+## Delegated authority and evidence contracts (0.6.0)
+
+Define a versioned standing mandate as an operator-authorized host policy with issuer, policy version, namespace, principal, task family, implementation/policy family, effects, budgets, permitted automatic transitions, expiry, and revocation state. `approval_ref` resolves to either an `operator` or `policy_auto` approval bound to actor, candidate/version, package hash, exact scope, and policy version. Raw prompt text and LLM output are not authority.
+
+ApprovalEvidence and standing-mandate records are validation/read contracts over existing host evidence, not new approval relations. S7 carries sanitized references and versions without deciding approval. Line 1 owns authority verification; Line 2 owns evidence transport and fixtures. No Schema 15, combined admission gate, or parallel approval/audit/release store is added.
+
+Declarative automatic admission uses a declarative-admission policy and FactCandidate → S6/ν-gate → facts + J/≺ with existing revision authority. It does not use procedural approval, Option/Model probation, STOMP settlement, or `active_release`. Static documents may remain DocumentProjections without becoming canonical facts. Automatic procedural settlement/release requires a standing mandate for that exact capability/version and valid independent non-source native evidence. New code, expanded scope/effects/budgets, missing consent, material changes, and unresolved conflicts escalate to an operator.
+
+Unknown numeric confidence, probability, state, reward, and cost remain null/uncalibrated. If a legacy numeric Model field cannot express that state, record a reviewed compatibility follow-up rather than inventing a measurement.
+
 ## Change log
 
 - **0.1.0 (2026-11-21):** Initial specification. Test iteration 0; no acceptance claim. Refine only through `iterative-testing.md` with classified results and linked evidence.
@@ -406,3 +416,5 @@ The lifecycle/learning ADR must additionally resolve:
 - **0.3.0 (2026-11-23):** Generalized preferences into unified observation-driven declarative learning with authorized passive intake, deterministic mixed-pattern classification, stable personal identity, bounded proactive prompts, and distinct ν-gate/registration authority. No implementation or acceptance claim.
 - **0.4.0 (2026-11-24):** Added concrete verified-trajectory-first contracts, shared sidecar/semantic ingestion, runtime-candidate-verified hierarchy, expected-effect evaluation, implementation reuse, and Stage B-only abstract procedural generation. No implementation or acceptance claim.
 - **0.5.0 (2026-11-24):** Added unified Decision-Gated NL/implementation Option bundles, immutable trajectory-policy packages, prequential fan-out audit/verdict identities, deterministic retrieval, and fixed Horn/why-provenance propagation contracts. No implementation or acceptance claim.
+
+- **0.6.0 (delegated-authority refinement):** Added standing-mandate and operator/`policy_auto` evidence contracts, transition-specific automatic/escalated behavior, declarative-admission delegation, and legacy unknown-value compatibility requirements. No new approval relation, Schema 15, implementation, or acceptance claim.

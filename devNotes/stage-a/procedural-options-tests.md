@@ -3,7 +3,7 @@ lang: en
 canonical: devNotes/stage-a/procedural-options-tests.md
 translation_status: reviewed
 owner: Line 1 (Planner/fulfillment/audit/retrieval) and Line 2 (evidence/merges/provenance/propagation)
-spec_version: 0.5.0
+spec_version: 0.6.0
 status: in_iteration
 change_control: Follow iterative-testing.md
 source_commit: ac913ef
@@ -221,6 +221,16 @@ Generalized abstract NL Skills, evaluated embeddings/HNSW, optional masking/util
 - Raw personal data, secrets, hidden chain-of-thought, or absolute local paths in Planner context/logs/evidence.
 - Changed historical IDs, R4, host tool counts, 97-record boundary, or existing acceptance requirements.
 
+## Delegated authority scenarios (0.6.0)
+
+Run DEL-02–06 from `concrete-learning-tests.md` for both implementation-backed and trajectory-policy Options. Operator and `policy_auto` evidence must resolve to exact candidate/package/scope and policy version. Automatic low-risk registration/execution/settlement/release requires the corresponding standing mandates; no transition inherits authority merely from observation, candidate status, LLM output, or successful evaluation.
+
+Registration tests include exact namespace, principal, task-signature, compatible-action, and `pi_ref` matching, including missing-context failures. Settlement tests derive source episodes from immutable evidence, bind evaluation episodes to native STOMP evidence, and check historical verdict keys across separate calls and restart. New code, scope/effect/budget expansion, material changes, and unresolved conflicts still escalate.
+
+Declarative fixtures remain in the separate FactCandidate → S6/ν-gate lane and use no Option/Model probation, STOMP settlement, or `active_release`. Keep unified `planner_options` and deterministic retrieval in PR04A, and real-host GATE-NL acceptance in PR03/PR05.
+
 ## Change log
 
 - **0.5.0 (2026-11-24):** Added unified NL/implementation Option, stepwise, retrieval, immutable merge, delayed evidence, fixed Horn/why-provenance, prequential fan-out, scoped propagation, and controlled NL fulfillment test requirements. Test iteration 0; no implementation or acceptance claim.
+
+- **0.6.0 (delegated-authority refinement):** Added DEL-02–06 for both fulfillment kinds, complete trajectory scope, authoritative settlement history, standing-mandate automation, and operator escalation. Preserved PR04A retrieval ownership and separate declarative admission. No implementation or acceptance claim.
