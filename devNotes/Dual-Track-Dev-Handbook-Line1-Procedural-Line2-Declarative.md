@@ -118,9 +118,9 @@ tags:
     world-state transition model: 世界状态迁移模型（前置假设、预期/实际后态、不变量与漂移）
 ---
 
-# Dual-Track Development Handbook (v6.0): Self-Learning Memory × Continuous Runtime + Semantic dataStore
+# Dual-Track Development Handbook (v6.1): Self-Learning Memory × Continuous Runtime + Semantic dataStore
 
-> **Current edition: 2026-11-24.** This refinement preserves the dual-track product split, the built-in procedural Learning Planner, and the semantic dataStore adapter layer. Stage A adds unified observation validation and deterministic declarative/procedural/mixed/unknown/insufficient classification with bounded proactive prompts and distinct admission gates. Concrete implementation-backed and trajectory-level natural-language Options now share full bundles, deterministic retrieval, approval/registration, Decision Gate, and why-provenance, with controlled code or host-inference fulfillment. Stepwise extraction, prequential fan-out, delayed evidence, and fixed Horn/provenance propagation are required planning increments, not current capabilities. Stage B adds stable individual identity, explicit profile scopes, broader structured memory, generalized abstract procedural generation, and governed Horn-rule generation. Authorized non-personal evidence may be passive; personal evidence requires opt-in before persistence. These are planning additions, not implementation or acceptance claims.
+> **Current edition: 2026-11-24 plus the v6.1 delegated-authority refinement.** This refinement preserves the dual-track product split, the built-in procedural Learning Planner, and the semantic dataStore adapter layer. Stage A adds unified observation validation and deterministic declarative/procedural/mixed/unknown/insufficient classification with bounded proactive prompts and distinct admission gates. Concrete implementation-backed and trajectory-level natural-language Options now share full bundles, deterministic retrieval, approval/registration, Decision Gate, and why-provenance, with controlled code or host-inference fulfillment. Stepwise extraction, prequential fan-out, delayed evidence, and fixed Horn/provenance propagation are required planning increments, not current capabilities. Stage B adds stable individual identity, explicit profile scopes, broader structured memory, generalized abstract procedural generation, and governed Horn-rule generation. Authorized non-personal evidence may be passive; personal evidence requires opt-in before persistence. Standing mandates permit verifiable operator or `policy_auto` approval and transition-specific automatic/escalated behavior across procedural and declarative lanes; unauthorized automation remains prohibited. These are planning additions, not implementation or acceptance claims.
 >
 > - **Stage A (W13–W16), joint:** a usable Markdown + Skills memory product plus a **passive self-learning MVP**, with zero SuperAgent dependency.
 > - **Stage B (W17–W21), parallel:** Line 1 delivers continuous self-learning and SuperAgent integration; Line 2 delivers semantic evidence adaptation, read-side lineage/export, and dataStore interfaces.
@@ -350,6 +350,7 @@ dataStore is the semantic adapter into and out of STOMP; it does not replace STO
 | ν-gate / TMS | Truth/evidence admission and truth-maintenance propagation for declarative knowledge |
 | Registration gate | Authorization admission for procedural assets; separate from the ν-gate |
 | Mandate | The permitted scope of action; recall, parsing, or certification cannot enlarge it |
+| Standing mandate / delegated approval | A versioned operator-authorized policy that permits specific automatic transitions for exact candidate/package/scope combinations; raw prompts and LLM output are not authority |
 | Probation / settled / `active_release` | Lifecycle states for a capability and its currently released version; none alone means ω_certify certification |
 | NativeAdapter | Minimal bridge to a real host tool/Skill handler; projection loading is not execution success |
 | STOMP | The repository's P4-6 label for native governed memory writes through Planner/Option/Model/projection chains; not a second database or task queue |
@@ -375,7 +376,7 @@ The following is an example of activation through ordinary work, not a mandatory
 3. Later natural executions provide comparable evidence. The Learning Planner does not generalize from one observation or fabricate missing rationale, state, or outcomes.
 4. Once compatible evidence is sufficient, the Learning Planner proposes a **subtask + Option + Model** bundle with task scope, implementation package, expected postconditions and invariants, and a held-out evaluation plan.
 5. A subsequent natural task or an approved isolated run evaluates actual post-state against anticipation: unique output exists, the original PDF is unchanged, and no unauthorized side effect occurred. Unknown state remains null/uncalibrated.
-6. Only after approval and compliant real evaluation does the existing registration gate admit the bundle. The Planner can then discover and execute the released Option.
+6. Only after verifiable operator or standing-policy approval and compliant real evaluation does the existing registration gate admit the bundle. A standing mandate may permit low-risk approval, probation execution, settlement, and release without repeated prompts; new code, expanded scope/effects, or unresolved conflicts still escalate. The Planner can then discover and execute the released Option.
 7. Changed source structure, contradictory evidence, or drift causes revision, re-evaluation, or revocation—not reinforcement of the original conclusion.
 
 Required negative demonstrations:
@@ -395,7 +396,7 @@ Required negative demonstrations:
 5. **Two gates, never merged.** The ν-gate answers *truth*; the registration gate answers *authorization*. No single code path may answer both.
 6. **Model ≠ second fact store.** Anticipated and actual state transitions remain distinct; outcomes never bypass the ν-gate or Decision Gate.
 
-A hash proves implementation identity/integrity, not safety, correctness, or certification. Approval proves authorization, not factual truth. Recall is evidence presentation, not permission to act. Passive learning never forces a seed task, executes a side-effecting evaluation, or publishes a candidate without the required approval.
+A hash proves implementation identity/integrity, not safety, correctness, or certification. Approval proves authorization, not factual truth. Recall is evidence presentation, not permission to act. Passive learning never forces a seed task, executes a side-effecting evaluation, or publishes a candidate without verifiable operator or standing-policy authority. Automatic transitions are permitted only within that authority and never for new executable code, expanded scope/effects/budgets, missing consent, material changes, or unresolved conflicts.
 
 ### 1.4 Circulation, sedimentation, retirement
 
@@ -403,7 +404,7 @@ A hash proves implementation identity/integrity, not safety, correctness, or cer
 
 ---
 
-## 2. Final Assignment and Schedule (v6.0)
+## 2. Final Assignment and Schedule (v6.1)
 
 ### 2.1 Delivery table
 
@@ -660,6 +661,7 @@ The ADR must resolve the gap between current code and the target lifecycle and p
 12. **Execution security and consent:** package provenance, untrusted code isolation, mandate scope, host permission mapping, authorized non-personal passive observation, personal opt-in before persistence, stable principal identity, retention/erasure, and the distinction between hash identity and safety.
 13. **Acceptance:** exact passive-learning and unified-observation demos, empty-memory and insufficient-evidence fixtures, declarative/procedural/mixed/unknown cases, evidence rows, real-host prompt/consent behavior, and the separation of settled/released from later certification.
 14. **Unified observation authority:** OBS-ADR-01–08, confirmed-only inference, deterministic prompt IDs and dismissal semantics, current-instruction/mandate precedence, namespace/principal mapping, fact/version hash binding, deterministic bounded injection, and the M0/PR04/W14/W16 checkpoints in `devNotes/stage-a/review.md`.
+15. **Delegated authority:** standing-mandate scope and expiry, operator and `policy_auto` evidence, automatic observation/proposal and low-risk transitions, automatic declarative admission through S6/ν-gate, automatic procedural settlement/release under independent evidence, exception-only prompts, and the rule that new code, expanded scope/effects/budgets, missing consent, material changes, and conflicts always escalate.
 
 The ADR produces the bottom-up Stage A estimate. It is a blocking M0 deliverable, not optional documentation.
 
@@ -683,12 +685,12 @@ Acceptance: settled/released hits with evidence links; revoke is reflected on th
 
 ```text
 identify over data-layer projections (S1, package_hash=null)
-  → explicit human approval
+  → verifiable operator or standing-policy approval
   → registration gate (package_hash + mandate + atomic Option/Model probation + lineage)
   → Planner execute decision → OptionExecutor whitelist
 ```
 
-The gate is the only writer of approved `package_hash` and the only creator of assets **from candidates**. Skill onboarding uses immutable packages and versioned Options; rollback publishes a new version pointing to an old approved hash.
+The gate is the only writer of approved `package_hash` and the only creator of assets **from candidates**. Skill onboarding uses immutable packages and versioned Options; rollback publishes a new version pointing to an old approved hash. Approval may come from an explicit operator or a host-issued `policy_auto` decision under a standing mandate. Both require resolvable evidence bound to candidate/version, package, namespace/principal, effects, budget, and policy version; an opaque `approval_ref` or LLM recommendation is insufficient.
 
 Stage A acceptance: unapproved/bypass registration blocked; text hash rejected; trichotomy and S4 negative suites green; dormant queryable/non-deletable/non-reloadable; runtime stop/ignore/replan leaves asset rows unchanged; **7 memory-governance tools and R4 boundaries unchanged**.
 
@@ -813,6 +815,9 @@ Cover candidate idempotency; `package_hash=null` before gate; unapproved/mismatc
 - Mandate, explicit project/safety rules, and Decision Gate remain hard constraints. Observations and prompts cannot create Options, expand budgets/effects/mandates, authorize execution, modify `AGENTS.md`, or suppress a required decision.
 - The declarative-context hash covers exact injected fact/version references and policy/namespace/principal inputs; stale context blocks before decision/execution side effects. It is not a claim of complete Planner-state reproducibility.
 - Native real, simulated, and sidecar evidence never mix silently; imported success or feedback does not become native real success or native user confirmation.
+- Observation and candidate proposal may be automatic after validation. Approval, registration, execution, settlement, and release may be automatic only when a valid standing mandate explicitly permits that transition for the exact candidate/package/scope. New executable code, expanded scope/effects/budgets, missing consent, material changes, and unresolved conflicts require operator escalation.
+- Declarative automatic admission remains FactCandidate → S6/ν-gate → facts + J/≺ with existing revision authority. It uses no procedural approval, Option/Model probation, STOMP settlement, or `active_release`; static documents may remain DocumentProjections without becoming canonical facts.
+- Automatic settlement still requires independent non-source native evidence and historical verdict uniqueness. Automatic revocation/demotion is allowed as a safety action. Every automatic decision records policy version, actor, exact scope, and idempotent evidence lineage.
 
 ### 6.5 Governance layer and closed loop
 
@@ -944,7 +949,7 @@ Record evidence in the step's acceptance document; do not paste transient logs i
 
 ## 9. Non-Goals
 
-No forced seed workflow, auto-registration, auto-publish, automatic `AGENTS.md` edit, materialized declarative shadow, combined truth/authorization gate, indiscriminate deletion of governance evidence, or outcome-as-fact path. Personal-memory retention and erasure follow an explicit policy rather than an unlimited-retention claim. No Stage A certification claim, production SuperAgent claim, bulk raw-data import, generalized abstract-skill or arbitrary implementation generation, compositional DAG, RL training, general multilingual semantic claim, or full-type NativeAdapter. **Stage A candidate synthesis reuses concrete observed implementations and creates only trajectory-level NL Options with immutable policy packages and full Option + Model approval/evaluation/registration. Controlled NL fulfillment does not bypass Decision Gate or invoke tools directly. Bounded abstract procedural and generated Horn-rule construction is deferred to Stage B. Unreviewed Skill publication or arbitrary rule activation is never allowed.** DS2/DS3 implementation, DS4, and DuckDB adoption are outside the guaranteed MVP window unless separately approved.
+No forced seed workflow, unauthorized automatic registration or publication, automatic `AGENTS.md` edit, materialized declarative shadow, combined truth/authorization gate, indiscriminate deletion of governance evidence, or outcome-as-fact path. Automatic transitions require valid standing-mandate evidence and exact scope binding; new executable code, expanded scope/effects/budgets, missing consent, material changes, and unresolved conflicts always escalate. Personal-memory retention and erasure follow an explicit policy rather than an unlimited-retention claim. No Stage A certification claim, production SuperAgent claim, bulk raw-data import, generalized abstract-skill or arbitrary implementation generation, compositional DAG, RL training, general multilingual semantic claim, or full-type NativeAdapter. **Stage A candidate synthesis reuses concrete observed implementations and creates only trajectory-level NL Options with immutable policy packages and full Option + Model approval/evaluation/registration. Controlled NL fulfillment does not bypass Decision Gate or invoke tools directly. Bounded abstract procedural and generated Horn-rule construction is deferred to Stage B. Unreviewed Skill publication or arbitrary rule activation is never allowed.** DS2/DS3 implementation, DS4, and DuckDB adoption are outside the guaranteed MVP window unless separately approved.
 
 ---
 
@@ -961,6 +966,7 @@ No forced seed workflow, auto-registration, auto-publish, automatic `AGENTS.md` 
 - **v5.8 (2026-11-24):** added Stage B personalization follow-ups with stable individual identity and host/principal mapping owned by Line 1, and explicit personal/project/shared-team/approved cross-project profile scopes plus broader versioned structured memories owned by Line 2. Added ID-01–03, SCOPE-01–03, and MEM-01–03 acceptance cases, dependency ordering, privacy/identity/cross-line review, and W22 hardening boundaries. These are future plans, not Stage A implementation or acceptance claims.
 - **v5.9 (2026-11-24):** made concrete verified trajectories and implementation reuse the primary Stage A learning path. Required one shared sidecar/semantic ingestion pipeline, runtime-candidate-verified hierarchy, expected-effect evaluation, source-episode exclusion, native independent evaluation, and duplicate-asset prevention. Abstract procedural generation moved to Stage B with GEN-01–03 and a canonical concrete-learning test matrix. No implementation or acceptance claim.
 - **v6.0 (2026-11-24):** unified trajectory-level NL and implementation-backed Options under full Option + Model bundles, deterministic `planner_options` retrieval, approval/registration, and Decision Gate with controlled host-inference or code fulfillment. Added general stepwise extraction, prequential fan-out over all eligible hidden candidates, delayed verdicts, immutable policy merging, fixed Horn/provenance propagation, and the canonical procedural-options test suite. Added Stage B GEN-04–08 for generated Horn-rule organization/mining and retained generalized abstract generation, evaluated semantic retrieval, optional masking/utility experiments, and `memory_why` as future work. No implementation or acceptance claim.
+- **v6.1 (delegated-authority refinement):** replaced blanket prohibitions on automatic registration/publication with standing-mandate delegation and unauthorized-automation prohibitions. Added operator and `policy_auto` evidence, transition-specific automatic/escalated behavior for procedural and declarative lanes, automatic low-risk observation/proposal/execution/settlement under verifiable authority, and exception-only prompts. Preserved independent native evaluation, verdict uniqueness, S6/ν-gate declarative admission, safety demotion, Schema 14, tool counts, and all existing red lines. No implementation or acceptance claim.
 
 The old Phase 5–6 order was technically sensible for continuous execution but delayed a usable memory product behind SuperAgent. The current plan keeps the useful dependency order inside Stage B while delivering the independent memory product first. Self-learning is built into the existing subtask–Option–Model–Planner and STOMP governance chains rather than creating a separate observation-learning subsystem.
 

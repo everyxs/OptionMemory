@@ -3,7 +3,7 @@ lang: en
 canonical: devNotes/stage-a/pr03-evidence-adapters.md
 translation_status: reviewed
 owner: Line 2
-spec_version: 0.5.0
+spec_version: 0.6.0
 status: in_iteration
 change_control: Follow iterative-testing.md
 source_commit: ec6e40c
@@ -179,9 +179,19 @@ Additional author self-tests:
 - Do not let an LLM invent a task signature, effect field, implementation, validation verdict, or execution entitlement.
 - Do not import raw HTML/images/large JSONL into MemoryCore or invent missing metadata.
 
+## Delegated authority and host/evidence integration (0.6.0)
+
+PR03A resolves `approval_ref` against real host operator or standing-policy evidence and enforces standing execution mandates, host permissions, sandbox/least-privilege boundaries, exact policy/package versions, and Decision Gate. Prompts are used only for missing consent, clarification, new executable code, expanded scope/effects/budgets, material changes, or unresolved conflicts. Controlled NL inference remains execution and never becomes approval authority.
+
+PR03B may automatically validate and classify observations and construct complete candidates from authorized non-personal evidence. Personal evidence still requires prior scoped consent. Connectors and mappers preserve source, namespace/principal, task signature, evidence mode, and idempotency but cannot issue approval, register assets, settle, or publish. Optional LLM classifications and merge proposals remain untrusted until deterministic validation.
+
+Implement the relevant DEL-01–06 cases with actual host approval references and source/verdict lineage. Declarative admission continues through FactCandidate → S6/ν-gate; procedural candidates continue through approval/registration and independent native evaluation.
+
 ## Change log
 
 - **0.1.0 (2026-11-21):** Initial specification. Test iteration 0; no acceptance claim. Refine only through `iterative-testing.md` with classified results and linked evidence.
 - **0.3.0 (2026-11-23):** Added unified observation validation, consent/identity requirements, deterministic declarative/procedural/mixed/unknown classification, and DS-09–14. No implementation or acceptance claim.
 - **0.4.0 (2026-11-24):** Required one shared sidecar/semantic ingestion pipeline, concrete implementation evidence, no duplicate projections, and no Stage A abstract-skill generation.
 - **0.5.0 (2026-11-24):** Added general code/NL stepwise extraction, normalized fan-out evidence, immutable policy-package mapping, optional untrusted semantic proposals, and DS-15–20.
+
+- **0.6.0 (delegated-authority refinement):** Added host approval-evidence resolution, standing execution mandates, exception-only prompts, automatic validated observation/classification, and declarative/procedural authority boundaries. Connectors and LLM output remain non-authoritative. No implementation or acceptance claim.
