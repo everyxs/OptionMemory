@@ -8,11 +8,13 @@
 import {
   CANDIDATE_SOURCE_KINDS,
   EVIDENCE_MODES,
+  OPTION_FULFILLMENTS,
   canonicalJson,
   sha256Hex,
   type CandidateSourceKind,
   type ContractValidationResult,
   type EvidenceMode,
+  type OptionFulfillment,
 } from "../runtime/learning-contracts";
 
 export const EVIDENCE_ENVELOPE_MAPPING_VERSION = "evidence-envelope-v0.1" as const;
@@ -259,6 +261,9 @@ export function validateEvidenceEnvelope(value: unknown): ContractValidationResu
   } else if (validation.status === "accepted" && isRecord(value.payload) && "observation_kind" in value.payload) {
     const { persist, reasons } = evaluateObservationPersistence(value.payload);
     if (!persist) errors.push(`observation cannot be accepted: ${reasons.join(", ")}`);
+  } else if (validation.status === "accepted" && isRecord(value.payload) && "trigger_version" in value.payload) {
+    const trigger = validateStepTrigger(value.payload);
+    if (!trigger.ok) errors.push(`step trigger cannot be accepted: ${trigger.errors.join(", ")}`);
   }
 
   if (errors.length === 0) {
@@ -520,4 +525,313 @@ export function interpretPromptResponse(response: PromptResponse): {
   grants_authority: false;
 } {
   return { is_confirmation: response === "confirmed", suppress_repeat: true, grants_authority: false };
+}
+
+export const STEP_TRIGGER_VERSION = "step-trigger-v0.1" as const;
+
+/** Run completion or stopping is deliberately absent: it is a boundary, not evidence of an outcome. */
+export const STEP_TRIGGER_KINDS = [
+  "verified_output", "state_change", "explicit_error", "no_progress", "terminal_feedback", "user_feedback",
+] as const;
+export type StepTriggerKind = (typeof STEP_TRIGGER_KINDS)[number];
+
+/**
+ * Envelope payload marking an extraction opportunity, never a candidate or a
+ * verdict. Namespace, evidence mode, and idempotency come from the envelope.
+ * Feedback is referenced, not copied; its consent lives on its ObservationPattern.
+ */
+export interface StepTrigger {
+  trigger_version: typeof STEP_TRIGGER_VERSION;
+  trigger_kind: StepTriggerKind;
+  source_event_id: string;
+  source_episode_id: string;
+  fulfillment: OptionFulfillment;
+  option_id: string;
+  pi_ref: string;
+  /** Exact implementation or policy version. */
+  procedure_version: string;
+  /** null when the state was not captured. */
+  pre_state_hash: string | null;
+  post_state_hash: string | null;
+  /** Consecutive complete state hashes; required for no_progress. */
+  repeated_state_hashes: string[];
+  output_ref: string | null;
+  error_code: string | null;
+  feedback_ref: string | null;
+  evidence_refs: string[];
+}
+
+const STEP_TRIGGER_REQUIRED_FIELDS = [
+  "source_event_id", "source_episode_id", "option_id", "pi_ref", "procedure_version",
+];
+const STEP_TRIGGER_NULLABLE_FIELDS = [
+  "pre_state_hash", "post_state_hash", "output_ref", "error_code", "feedback_ref",
+];
+const STEP_TRIGGER_LIST_FIELDS = ["repeated_state_hashes", "evidence_refs"];
+
+/** Rejects extra fields, so verdicts, candidates, and hidden reasoning cannot pass. */
+export function validateStepTrigger(value: unknown): ContractValidationResult {
+  if (!isRecord(value)) return result(["step trigger must be an object"]);
+  const errors = unsupportedFields(value, [
+    "trigger_version", "trigger_kind", "fulfillment",
+    ...STEP_TRIGGER_REQUIRED_FIELDS, ...STEP_TRIGGER_NULLABLE_FIELDS, ...STEP_TRIGGER_LIST_FIELDS,
+  ]);
+  if (value.trigger_version !== STEP_TRIGGER_VERSION) errors.push("unsupported trigger_version");
+  if (!isOneOf(STEP_TRIGGER_KINDS, value.trigger_kind)) errors.push("invalid trigger_kind");
+  if (!isOneOf(OPTION_FULFILLMENTS, value.fulfillment)) errors.push("invalid fulfillment");
+  checkSafeStrings(value, STEP_TRIGGER_REQUIRED_FIELDS, STEP_TRIGGER_NULLABLE_FIELDS, errors);
+  for (const field of STEP_TRIGGER_LIST_FIELDS) checkSafeStringList(value[field], field, errors);
+
+  const { pre_state_hash: pre, post_state_hash: post, repeated_state_hashes: repeated } = value;
+  switch (value.trigger_kind) {
+    case "verified_output":
+      if (value.output_ref === null) errors.push("verified_output requires output_ref");
+      if (isStringArray(value.evidence_refs) && value.evidence_refs.length === 0) {
+        errors.push("verified_output requires evidence_refs");
+      }
+      break;
+    case "state_change":
+      if (pre === null || post === null || pre === post) errors.push("state_change requires two different state hashes");
+      break;
+    case "explicit_error":
+      if (value.error_code === null) errors.push("explicit_error requires error_code");
+      break;
+    case "no_progress":
+      if (!isStringArray(repeated) || repeated.length < 2 || new Set(repeated).size !== 1) {
+        errors.push("no_progress requires at least two identical state hashes");
+      }
+      break;
+    case "terminal_feedback":
+    case "user_feedback":
+      if (value.feedback_ref === null) errors.push(`${value.trigger_kind} requires feedback_ref`);
+      break;
+  }
+  return result(errors);
+}
+
+export const APPROVAL_KINDS = ["operator", "policy_auto"] as const;
+export type ApprovalKind = (typeof APPROVAL_KINDS)[number];
+
+export const AUTHORITY_TRANSITIONS = [
+  "declarative_admission", "approval_registration", "probation_execution", "settlement_release",
+] as const;
+export type AuthorityTransition = (typeof AUTHORITY_TRANSITIONS)[number];
+
+export interface AuthorityBudget {
+  unit: string;
+  limit: number;
+}
+
+/** What one transition covers. Declarative admission has no package or procedure family. */
+export interface AuthorityScope {
+  transition: AuthorityTransition;
+  candidate_id: string;
+  candidate_version: string;
+  package_hash: string | null;
+  namespace: string;
+  principal_id: string | null;
+  task_family: string;
+  procedure_family: string | null;
+  effects: string[];
+  /** null means unknown, never unlimited. */
+  budget: AuthorityBudget | null;
+}
+
+/**
+ * Sanitized reference to host approval evidence. S7 transports it; Line 1 and
+ * the host resolve it and decide whether it is genuine.
+ */
+export interface AuthorityEvidenceReference extends AuthorityScope {
+  approval_kind: ApprovalKind;
+  evidence_ref: string;
+  actor_ref: string;
+  /** Both required for policy_auto, both null for operator. */
+  policy_id: string | null;
+  policy_version: string | null;
+}
+
+/** Sanitized reference to an operator-authorized standing policy. */
+export interface StandingPolicyReference {
+  policy_id: string;
+  policy_version: string;
+  issuer_ref: string;
+  namespace: string;
+  principal_id: string | null;
+  task_family: string;
+  procedure_family: string | null;
+  allowed_effects: string[];
+  budget: AuthorityBudget | null;
+  permitted_transitions: AuthorityTransition[];
+  expires_at: number;
+  revoked_at: number | null;
+}
+
+export interface AuthorityRequest extends AuthorityScope {
+  conflict_refs: string[];
+}
+
+const HOST_REF_PATTERN = /^[a-z][a-z0-9_+.-]*:\/\/\S+$/i;
+const SCOPE_REQUIRED_FIELDS = ["candidate_id", "candidate_version", "namespace", "task_family"];
+const SCOPE_NULLABLE_FIELDS = ["package_hash", "principal_id", "procedure_family"];
+const SCOPE_FIELDS = [...SCOPE_REQUIRED_FIELDS, ...SCOPE_NULLABLE_FIELDS, "transition", "effects", "budget"];
+
+function unsupportedFields(value: Record<string, unknown>, allowed: readonly string[]): string[] {
+  return Object.keys(value).filter((key) => !allowed.includes(key)).map((key) => `unsupported field: ${key}`);
+}
+
+function checkSafeStrings(
+  value: Record<string, unknown>,
+  required: readonly string[],
+  nullable: readonly string[],
+  errors: string[],
+): void {
+  for (const field of [...required, ...nullable]) {
+    const entry = value[field];
+    if (entry === null && nullable.includes(field)) continue;
+    if (!isNonEmptyString(entry)) errors.push(`${field} must be a non-empty string${nullable.includes(field) ? " or null" : ""}`);
+    else if (isSensitiveString(entry)) errors.push(`${field} must not contain a secret or absolute local path`);
+  }
+}
+
+function checkSafeStringList(value: unknown, field: string, errors: string[]): void {
+  if (!isStringArray(value)) errors.push(`${field} must be a string array`);
+  else if (value.some(isSensitiveString)) errors.push(`${field} must not contain a secret or absolute local path`);
+}
+
+function checkHostRef(value: unknown, field: string, errors: string[]): void {
+  if (typeof value !== "string" || !HOST_REF_PATTERN.test(value)) errors.push(`${field} must be a host reference`);
+}
+
+function checkBudget(value: unknown, errors: string[]): void {
+  if (value === null) return;
+  if (
+    !isRecord(value) || !isNonEmptyString(value.unit) || !Number.isFinite(value.limit) || (value.limit as number) < 0
+    || Object.keys(value).length !== 2
+  ) {
+    errors.push("budget must be null or a unit with a finite non-negative limit");
+  }
+}
+
+function checkAuthorityScope(value: Record<string, unknown>, errors: string[]): void {
+  checkSafeStrings(value, SCOPE_REQUIRED_FIELDS, SCOPE_NULLABLE_FIELDS, errors);
+  checkSafeStringList(value.effects, "effects", errors);
+  checkBudget(value.budget, errors);
+  if (!isOneOf(AUTHORITY_TRANSITIONS, value.transition)) {
+    errors.push("invalid transition");
+    return;
+  }
+  const declarative = value.transition === "declarative_admission";
+  for (const field of ["package_hash", "procedure_family"] as const) {
+    if (declarative !== (value[field] === null)) {
+      errors.push(`${field} must be ${declarative ? "null" : "set"} for ${value.transition}`);
+    }
+  }
+}
+
+/** Checks shape only. A well-formed reference is not proof of approval. */
+export function validateAuthorityEvidenceReference(value: unknown): ContractValidationResult {
+  if (!isRecord(value)) return result(["authority evidence must be an object"]);
+  const errors = unsupportedFields(value, [
+    ...SCOPE_FIELDS, "approval_kind", "evidence_ref", "actor_ref", "policy_id", "policy_version",
+  ]);
+  checkAuthorityScope(value, errors);
+  checkSafeStrings(value, ["evidence_ref", "actor_ref"], ["policy_id", "policy_version"], errors);
+  checkHostRef(value.evidence_ref, "evidence_ref", errors);
+  checkHostRef(value.actor_ref, "actor_ref", errors);
+  if (!isOneOf(APPROVAL_KINDS, value.approval_kind)) {
+    errors.push("invalid approval_kind");
+  } else {
+    const operator = value.approval_kind === "operator";
+    if (operator !== (value.policy_id === null) || operator !== (value.policy_version === null)) {
+      errors.push("policy_id and policy_version are required for policy_auto and null for operator");
+    }
+  }
+  return result(errors);
+}
+
+export function validateStandingPolicyReference(value: unknown): ContractValidationResult {
+  if (!isRecord(value)) return result(["standing policy must be an object"]);
+  const required = ["policy_id", "policy_version", "issuer_ref", "namespace", "task_family"];
+  const nullable = ["principal_id", "procedure_family"];
+  const errors = unsupportedFields(value, [
+    ...required, ...nullable, "allowed_effects", "budget", "permitted_transitions", "expires_at", "revoked_at",
+  ]);
+  checkSafeStrings(value, required, nullable, errors);
+  checkHostRef(value.issuer_ref, "issuer_ref", errors);
+  checkSafeStringList(value.allowed_effects, "allowed_effects", errors);
+  checkBudget(value.budget, errors);
+  if (
+    !Array.isArray(value.permitted_transitions)
+    || !value.permitted_transitions.every((entry) => isOneOf(AUTHORITY_TRANSITIONS, entry))
+  ) {
+    errors.push("permitted_transitions must list known transitions");
+  }
+  if (!Number.isFinite(value.expires_at)) errors.push("expires_at must be a finite number");
+  if (value.revoked_at !== null && !Number.isFinite(value.revoked_at)) {
+    errors.push("revoked_at must be null or a finite number");
+  }
+  return result(errors);
+}
+
+function limitDiscrepancies(
+  prefix: "" | "policy_",
+  request: AuthorityRequest,
+  effects: readonly string[],
+  budget: AuthorityBudget | null,
+): string[] {
+  const codes: string[] = [];
+  if (request.effects.some((effect) => !effects.includes(effect))) codes.push(`${prefix}effects_exceeded`);
+  if (request.transition === "declarative_admission") return codes;
+  if (request.budget === null || budget === null) codes.push(`${prefix}budget_unknown`);
+  else if (request.budget.unit !== budget.unit || request.budget.limit > budget.limit) codes.push(`${prefix}budget_exceeded`);
+  return codes;
+}
+
+/**
+ * Lists where the references disagree with the requested transition. An empty
+ * list is not an approval: the host must still resolve the evidence, and every
+ * applicable gate still runs. Never grants authority.
+ */
+export function findAuthorityDiscrepancies(input: {
+  evidence: unknown;
+  standing_policy: unknown;
+  request: AuthorityRequest;
+  evaluated_at: number;
+}): { discrepancies: string[]; grants_authority: false } {
+  const report = (...discrepancies: string[]) => ({ discrepancies, grants_authority: false as const });
+  const { request, evaluated_at } = input;
+  const { conflict_refs, ...scope } = request;
+  const requestErrors = unsupportedFields(scope, SCOPE_FIELDS);
+  checkAuthorityScope(scope, requestErrors);
+  if (requestErrors.length > 0 || !isStringArray(conflict_refs)) return report("request_invalid");
+  if (!Number.isFinite(evaluated_at)) return report("evaluated_at_invalid");
+  if (!validateAuthorityEvidenceReference(input.evidence).ok) return report("evidence_invalid");
+
+  const evidence = input.evidence as AuthorityEvidenceReference;
+  const codes: string[] = [];
+  for (const field of [
+    "transition", "candidate_id", "candidate_version", "package_hash", "namespace", "principal_id", "task_family",
+    "procedure_family",
+  ] as const) {
+    if (evidence[field] !== request[field]) codes.push(`${field}_mismatch`);
+  }
+  codes.push(...limitDiscrepancies("", request, evidence.effects, evidence.budget));
+  if (conflict_refs.length > 0) codes.push("unresolved_conflict");
+  if (evidence.approval_kind === "operator") return report(...codes);
+
+  if (input.standing_policy === null || input.standing_policy === undefined) return report(...codes, "policy_missing");
+  if (!validateStandingPolicyReference(input.standing_policy).ok) return report(...codes, "policy_invalid");
+  const policy = input.standing_policy as StandingPolicyReference;
+  for (const field of ["policy_id", "policy_version"] as const) {
+    if (evidence[field] !== policy[field]) codes.push(`${field}_mismatch`);
+  }
+  if (policy.expires_at <= evaluated_at) codes.push("policy_expired");
+  if (policy.revoked_at !== null) codes.push("policy_revoked");
+  if (!policy.permitted_transitions.includes(request.transition)) codes.push("policy_transition_not_permitted");
+  if (policy.namespace !== request.namespace) codes.push("policy_namespace_not_covered");
+  if (policy.principal_id !== request.principal_id) codes.push("policy_principal_not_covered");
+  if (policy.task_family !== request.task_family) codes.push("policy_task_family_not_covered");
+  if (policy.procedure_family !== request.procedure_family) codes.push("policy_procedure_family_not_covered");
+  codes.push(...limitDiscrepancies("policy_", request, policy.allowed_effects, policy.budget));
+  return report(...codes);
 }

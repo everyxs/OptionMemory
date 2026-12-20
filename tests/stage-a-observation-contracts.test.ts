@@ -8,18 +8,33 @@ import {
   deriveObservationTargetId,
   derivePromptId,
   evaluateObservationPersistence,
+  findAuthorityDiscrepancies,
   interpretPromptResponse,
   isIndependentConfirmation,
   normalizeObservationPattern,
+  validateAuthorityEvidenceReference,
   validateEvidenceEnvelope,
   validateObservationClassification,
+  validateStandingPolicyReference,
+  validateStepTrigger,
   type ObservationPattern,
 } from "../src/datastore/evidence-envelope";
 import {
   canonicalJson,
+  computeNormalizedPolicyHash,
+  computePredicateHash,
+  deriveAuditId,
   deriveCandidateId,
+  deriveVerdictKey,
+  validateFixedHornConsequence,
+  validateFixedHornRuleBoundary,
+  validateInitialCandidateRow,
   validateLearningRunIndependence,
+  validatePrequentialAudit,
+  validateTrajectoryPolicyPackage,
+  type EffectPredicate,
   type LearningRun,
+  type PrequentialAudit,
 } from "../src/runtime/learning-contracts";
 
 const ROOT = join(__dirname, "fixtures", "stage-a");
@@ -29,6 +44,7 @@ const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 const OBSERVATION_FIXTURES = [
   "alpha", "beta", "duplicate", "mixed", "unknown", "insufficient", "rejected",
   "personal-denied", "personal-granted", "assertion", "correction", "simulated", "sensitive",
+  "nl-alpha", "nl-beta",
 ] as const;
 
 function load(name: string) {
@@ -336,5 +352,276 @@ describe("PR01B unified observation contracts", () => {
         is_confirmation: false, suppress_repeat: true, grants_authority: false,
       });
     }
+  });
+});
+
+describe("PR01B step-trigger contract", () => {
+  const { valid, invalid } = readJson("step-triggers");
+
+  it.each(valid.map((trigger: any) => [trigger.source_event_id, trigger]))("accepts %s as envelope payload", (_id, trigger) => {
+    expect(validateStepTrigger(trigger)).toEqual({ ok: true, errors: [] });
+    const envelope = createEvidenceEnvelope({
+      ...readJson("alpha").input, content_hash: computeContentHash(canonicalJson(trigger)), payload: trigger,
+    });
+    const accepted = { ...envelope, validation: { status: "accepted", reasons: [] } };
+    expect(validateEvidenceEnvelope(accepted)).toEqual({ ok: true, errors: [] });
+    expect(validateEvidenceEnvelope({ ...accepted, payload: { ...trigger, verdict: "supporting" } }).ok).toBe(false);
+  });
+
+  it.each(invalid.map((entry: any) => [entry.name, entry]))("rejects %s", (_name, entry: any) => {
+    expect(validateStepTrigger({ ...valid[entry.base], ...entry.change }).ok).toBe(false);
+  });
+
+  it("keeps missing state null and covers both fulfillment kinds", () => {
+    expect(valid[0]).toMatchObject({ pre_state_hash: null, post_state_hash: null });
+    expect(new Set(valid.map((trigger: any) => trigger.fulfillment))).toEqual(new Set(["implementation", "natural_language"]));
+    expect(validateStepTrigger("stopped").ok).toBe(false);
+  });
+});
+
+describe("PR01B policy, audit and provenance fixtures", () => {
+  const holds = ({ field, op, value }: EffectPredicate, observed: Record<string, unknown>) => {
+    expect(op).toBe("eq");
+    return observed[field] === value;
+  };
+  const expectedStatus = (predicates: EffectPredicate[], observed: Record<string, unknown>) => {
+    if (predicates.some(({ field }) => !(field in observed))) return "unresolved";
+    return predicates.every((predicate) => holds(predicate, observed)) ? "supporting" : "contradictory";
+  };
+  function audit(
+    input: Pick<PrequentialAudit, "candidate_id" | "candidate_version" | "evaluation_episode_id" | "selected_option_id"
+      | "selected_option_event_id" | "compatibility_version" | "evidence_mode" | "status" | "provenance_refs">,
+    predicates: { expected_effects: EffectPredicate[]; failure_evidence: EffectPredicate[] },
+  ): PrequentialAudit {
+    const identity = {
+      candidate_id: input.candidate_id,
+      candidate_version: input.candidate_version,
+      evaluation_episode_id: input.evaluation_episode_id,
+    };
+    const predicate_hash = computePredicateHash(predicates);
+    return {
+      ...input,
+      predicate_hash,
+      audit_id: deriveAuditId({ ...identity, selected_option_event_id: input.selected_option_event_id, predicate_hash }),
+      verdict_key: deriveVerdictKey(identity),
+    };
+  }
+
+  it("POL-01: the NL package and complete bundle are valid and remain unapproved", () => {
+    const { policy_package: pkg, proposed_bundle: bundle, input } = readJson("nl-alpha");
+    expect(validateTrajectoryPolicyPackage(pkg)).toEqual({ ok: true, errors: [] });
+    expect(validateTrajectoryPolicyPackage({ ...pkg, policy_text: "Run the parser directly." }).ok).toBe(false);
+    const { envelope } = load("nl-alpha");
+    const row = {
+      candidate_id: candidateId("nl-alpha"), source_kind: input.source_kind, source_ref: input.source_ref,
+      task_signature: input.task_signature, package_hash: null, approval_ref: null, status: "proposed" as const,
+      evidence_mode: input.evidence_mode, idempotency_key: envelope.idempotency_key, created_at: 0, updated_at: 0, ...bundle,
+    };
+    expect(validateInitialCandidateRow(row)).toEqual({ ok: true, errors: [] });
+    expect(validateInitialCandidateRow({ ...row, proposed_model: {} }).ok).toBe(false);
+    expect(Object.keys(bundle.proposed_model)).toEqual(["model_id", "option_id"]);
+  });
+
+  it("S8-01: NL held-out episodes are unexecuted, disjoint and bound to the exact policy", () => {
+    const pkg = readJson("nl-alpha").policy_package;
+    const episodes = ["nl-gamma-heldout", "nl-delta-heldout"].map((name) => readJson(name).episode);
+    expect(new Set([...pkg.source_episode_ids, ...episodes.map((episode) => episode.episode_id)]).size).toBe(4);
+    for (const name of ["nl-alpha", "nl-beta"]) {
+      const value = load(name).observation.pattern.value as any;
+      expect(pkg.source_episode_ids).toContain(value.episode_id);
+      expect(value.policy_ref.normalized_policy_hash).toBe(computeNormalizedPolicyHash(pkg));
+    }
+    for (const episode of episodes) {
+      expect(episode.required_evidence_mode).toBe("real");
+      expect(episode.policy_ref.normalized_policy_hash).toBe(computeNormalizedPolicyHash(pkg));
+      expect(computePredicateHash(episode)).toBe(computePredicateHash(pkg));
+      expect(episode.execution).toEqual({
+        status: "not_executed", option_event_id: null, actual_post_state: null, outcome: null,
+      });
+    }
+  });
+
+  it("AUDIT-00: one execution yields separate verdicts and excludes incompatible versions", () => {
+    const fixture = readJson("fanout");
+    const context = { source_episode_ids: fixture.source_episode_ids };
+    const audits: PrequentialAudit[] = [];
+    for (const candidate of fixture.candidates) {
+      const eligible = candidate.compatible_pi_ref === fixture.selected.pi_ref;
+      expect(eligible, candidate.candidate_id).toBe(candidate.expected.eligible);
+      if (!eligible) continue;
+      expect(expectedStatus(candidate.expected_effects, fixture.observed)).toBe(candidate.expected.status);
+      audits.push(audit({
+        candidate_id: candidate.candidate_id, candidate_version: candidate.candidate_version,
+        evaluation_episode_id: fixture.evaluation_episode_id, selected_option_id: fixture.selected.option_id,
+        selected_option_event_id: fixture.selected.option_event_id, compatibility_version: fixture.compatibility_version,
+        evidence_mode: fixture.evidence_mode, status: candidate.expected.status,
+        provenance_refs: candidate.expected.provenance_refs,
+      }, candidate));
+    }
+    expect(audits.map(({ status }) => status)).toEqual(["supporting", "contradictory", "unresolved"]);
+    expect(new Set(audits.map(({ audit_id }) => audit_id)).size).toBe(3);
+    expect(new Set(audits.map(({ selected_option_event_id }) => selected_option_event_id)).size).toBe(1);
+    for (const entry of audits) expect(validatePrequentialAudit(entry, context)).toEqual({ ok: true, errors: [] });
+    expect(validatePrequentialAudit(audits[0]!, { source_episode_ids: [fixture.evaluation_episode_id] }).ok).toBe(false);
+  });
+
+  it("AUDIT-00: terminal feedback resolves the same audit, and inconclusive failure stays unresolved", () => {
+    const { audit: pending, variants } = readJson("terminal-pending");
+    const { expected_effects, failure_evidence, ...fields } = pending;
+    const audits = variants.map(({ feedback, expected }: any) => {
+      expect(feedback ? expectedStatus(expected_effects, feedback.observed) : "pending").toBe(expected.status);
+      return audit({ ...fields, ...expected }, { expected_effects, failure_evidence });
+    });
+    for (const entry of audits) {
+      expect(validatePrequentialAudit(entry, { source_episode_ids: [] })).toEqual({ ok: true, errors: [] });
+      expect([entry.audit_id, entry.verdict_key]).toEqual([audits[0].audit_id, audits[0].verdict_key]);
+    }
+    expect(validatePrequentialAudit(audits[1], {
+      source_episode_ids: [], existing_conclusive_verdict_keys: new Set([audits[1].verdict_key]),
+    }).ok).toBe(false);
+  });
+
+  it("AUDIT-00: overflow stays pending with provenance", () => {
+    const { audit_budget, candidates, expected, expected_effects, failure_evidence, ...fields } = readJson("audit-overflow");
+    const ids = candidates.map(({ candidate_id }: any) => candidate_id).sort();
+    expect(ids.slice(0, audit_budget)).toEqual(expected.audited);
+    expect(ids.slice(audit_budget)).toEqual(expected.overflow_pending);
+    for (const candidate of candidates) {
+      expect(candidate.provenance_refs).not.toEqual([]);
+      const pending = audit({ ...fields, ...candidate, status: "pending" }, { expected_effects, failure_evidence });
+      expect(validatePrequentialAudit(pending, { source_episode_ids: [] })).toEqual({ ok: true, errors: [] });
+    }
+    expect(expected).toMatchObject({ executions: 1, unrelated_execution_blocked: false });
+  });
+
+  it("WHY-00: merges keep parents, deduplicate episodes and inherit no support", () => {
+    const a = readJson("merge-a");
+    const b = readJson("merge-b");
+    const material = readJson("merge-material");
+    const merged = a.expected.merged_package;
+    for (const pkg of [a.policy_package, b.policy_package, merged, material.policy_package]) {
+      expect(validateTrajectoryPolicyPackage(pkg)).toEqual({ ok: true, errors: [] });
+    }
+    expect(computePredicateHash(a.policy_package)).toBe(computePredicateHash(b.policy_package));
+    expect(merged.parent_policy_refs).toEqual(
+      [a, b].map(({ policy_package: { policy_id, version } }) => ({ policy_id, version })),
+    );
+    const union = [...new Set([...a.policy_package.source_episode_ids, ...b.policy_package.source_episode_ids])].sort();
+    expect(merged.source_episode_ids).toEqual(union);
+    expect(a.expected.independent_source_episode_ids).toEqual(union);
+
+    const changed = ["condition", "trajectory_scope", "compatible_actions", "declared_effects", "expected_effects", "failure_evidence"]
+      .filter((field) => canonicalJson(merged[field]) !== canonicalJson(material.policy_package[field]));
+    expect(changed).toEqual(material.expected.material_changes);
+    expect(material.expected.requires_reevaluation).toBe(true);
+    expect([a, material].map(({ expected }) => expected.inherited_supporting_verdicts)).toEqual([0, 0]);
+  });
+
+  it("HORN-00: propagation follows explicit dependencies and keeps alternative justifications", () => {
+    const { nodes, justifications, contradicted, expected } = readJson("propagation");
+    const affected = new Set<string>([contradicted]);
+    const invalid = new Set<string>([contradicted]);
+    for (let pass = 0; pass < nodes.length; pass++) {
+      for (const { conclusion, premises } of justifications) {
+        if (premises.some((premise: string) => affected.has(premise))) affected.add(conclusion);
+        if (justifications.filter((entry: any) => entry.conclusion === conclusion)
+          .every((entry: any) => entry.premises.some((premise: string) => invalid.has(premise)))) invalid.add(conclusion);
+      }
+    }
+    affected.delete(contradicted);
+    expect([...affected].sort()).toEqual(expected.affected);
+    expect([...affected].filter((node) => !invalid.has(node))).toEqual(expected.still_justified);
+    expect(nodes.filter((node: string) => node !== contradicted && !affected.has(node)).sort()).toEqual(expected.unchanged);
+    expect(validateFixedHornConsequence(expected.consequence)).toEqual({ ok: true, errors: [] });
+  });
+
+  it("HORN-00: generated, unsafe and R4 rules cannot activate", () => {
+    const { rules, unsafe_effect, expected } = readJson("invalid-rule");
+    const activated = rules.filter(({ rule }: any) => validateFixedHornRuleBoundary(rule).ok).map(({ name }: any) => name);
+    expect(activated).toEqual(expected.activated);
+    expect(validateFixedHornConsequence(unsafe_effect).ok).toBe(false);
+  });
+
+  it("retrieval fixture: structural mismatches are excluded whatever the text says", () => {
+    const { query, entries, expected } = readJson("retrieval-paraphrases");
+    const filters = ["namespace", "principal_id", "action_type", "episode_pattern"];
+    const mismatches = (entry: any) => filters.filter((field) => entry[field] !== query[field]);
+    expect(entries.filter((entry: any) => mismatches(entry).length === 0).map((entry: any) => entry.policy_id))
+      .toEqual(expected.eligible);
+    for (const [id, field] of Object.entries(expected.excluded)) {
+      expect(mismatches(entries.find((entry: any) => entry.policy_id === id))).toEqual([field]);
+    }
+    expect(expected.semantic_score).toBeNull();
+  });
+
+  it("tool-bypass fixture: a direct tool request matches the policy failure evidence", () => {
+    const { output, policy_ref, expected } = readJson("nl-tool-bypass");
+    const pkg = readJson("nl-alpha").policy_package;
+    expect(policy_ref.normalized_policy_hash).toBe(computeNormalizedPolicyHash(pkg));
+    expect(pkg.failure_evidence.filter((predicate: EffectPredicate) => holds(predicate, output)))
+      .toEqual(expected.failure_evidence_matched);
+    expect(expected).toMatchObject({ gate: "blocked", option_event_id: null, requires_new_execute_decision: true });
+  });
+});
+
+describe("PR01B delegated-authority evidence", () => {
+  const fixture = readJson("delegated-authority");
+  const base = {
+    evidence: fixture.policy_auto_evidence, standing_policy: fixture.standing_policy,
+    request: fixture.request, evaluated_at: fixture.evaluated_at,
+  };
+
+  it.each(fixture.cases.map((entry: any) => [entry.name, entry]))("DEL-03: standing policy %s", (_name, entry: any) => {
+    expect(findAuthorityDiscrepancies({
+      ...base,
+      evidence: { ...base.evidence, ...entry.evidence },
+      standing_policy: { ...base.standing_policy, ...entry.standing_policy },
+      request: { ...base.request, ...entry.request },
+    })).toEqual({ discrepancies: entry.discrepancies, grants_authority: false });
+  });
+
+  it("DEL-03: operator evidence needs no standing policy but still binds the exact scope", () => {
+    const operator = { ...base, evidence: fixture.operator_evidence, standing_policy: null };
+    expect(findAuthorityDiscrepancies(operator)).toEqual({ discrepancies: [], grants_authority: false });
+    for (const [change, code] of [
+      [{ candidate_version: "v2" }, "candidate_version_mismatch"],
+      [{ effects: ["file_write"] }, "effects_exceeded"],
+      [{ budget: { unit: "steps", limit: 6 } }, "budget_exceeded"],
+      [{ transition: "settlement_release" }, "transition_mismatch"],
+    ] as const) {
+      expect(findAuthorityDiscrepancies({ ...operator, request: { ...base.request, ...change } }).discrepancies).toEqual([code]);
+    }
+    expect(findAuthorityDiscrepancies({ ...base, standing_policy: null }).discrepancies).toEqual(["policy_missing"]);
+    expect(findAuthorityDiscrepancies({ ...base, evaluated_at: Number.NaN }).discrepancies).toEqual(["evaluated_at_invalid"]);
+  });
+
+  it("DEL-03: opaque strings and prose are not authority evidence", () => {
+    for (const text of fixture.rejected_evidence) {
+      expect(validateAuthorityEvidenceReference(text).ok).toBe(false);
+      expect(validateAuthorityEvidenceReference({ ...fixture.operator_evidence, evidence_ref: text }).ok).toBe(false);
+      expect(findAuthorityDiscrepancies({ ...base, evidence: text }).discrepancies).toEqual(["evidence_invalid"]);
+    }
+    for (const change of [
+      { policy_version: null }, { package_hash: null }, { prompt_text: "approve" }, { actor_ref: "/home/example/owner" },
+      { approval_kind: "llm" }, { budget: { unit: "steps", limit: Number.NaN } },
+    ]) {
+      expect(validateAuthorityEvidenceReference({ ...base.evidence, ...change }).ok, JSON.stringify(change)).toBe(false);
+    }
+    for (const change of [{ expires_at: null }, { issuer_ref: "owner" }, { permitted_transitions: ["everything"] }, { secret: "x" }]) {
+      expect(validateStandingPolicyReference({ ...base.standing_policy, ...change }).ok, JSON.stringify(change)).toBe(false);
+    }
+  });
+
+  it("DEL-01: declarative admission uses its own policy and carries no procedural authority", () => {
+    const { observation_fixture, request, evidence, standing_policy } = fixture.declarative;
+    const { observation, fixture: source } = load(observation_fixture);
+    expect(evaluateObservationPersistence(observation).persist).toBe(true);
+    expect(source.expected.classification.components.map(({ admission_gate }: any) => admission_gate)).toEqual(["s6_nu_gate"]);
+    const declarative = { request, evidence, standing_policy, evaluated_at: fixture.evaluated_at };
+    expect(findAuthorityDiscrepancies(declarative)).toEqual({ discrepancies: [], grants_authority: false });
+    expect(validateAuthorityEvidenceReference({ ...evidence, package_hash: fixture.request.package_hash }).ok).toBe(false);
+    expect(findAuthorityDiscrepancies({ ...base, standing_policy }).discrepancies).toContain("policy_transition_not_permitted");
+    expect(findAuthorityDiscrepancies({ ...declarative, standing_policy: fixture.standing_policy }).discrepancies)
+      .toContain("policy_transition_not_permitted");
   });
 });

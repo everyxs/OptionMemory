@@ -1,0 +1,235 @@
+{
+  "fixture_id": "step-triggers",
+  "description": "Synthetic. Step-trigger payloads. A trigger is an extraction opportunity, not a candidate or a verdict.",
+  "valid": [
+    {
+      "trigger_version": "step-trigger-v0.1",
+      "source_event_id": "evt_step_verified_output",
+      "source_episode_id": "ep_steps",
+      "fulfillment": "implementation",
+      "option_id": "opt_markdown_note_v1",
+      "pi_ref": "markdown-note@v1",
+      "procedure_version": "v1",
+      "pre_state_hash": null,
+      "post_state_hash": null,
+      "repeated_state_hashes": [],
+      "output_ref": "chunk://steps/1",
+      "error_code": null,
+      "feedback_ref": null,
+      "evidence_refs": [
+        "option_event_fixture_step"
+      ],
+      "trigger_kind": "verified_output"
+    },
+    {
+      "trigger_version": "step-trigger-v0.1",
+      "source_event_id": "evt_step_nl_output",
+      "source_episode_id": "ep_steps",
+      "fulfillment": "natural_language",
+      "option_id": "opt_note_lineage_nl",
+      "pi_ref": "policy-note-lineage@v1",
+      "procedure_version": "0.1.0",
+      "pre_state_hash": null,
+      "post_state_hash": null,
+      "repeated_state_hashes": [],
+      "output_ref": "output://steps/nl-1",
+      "error_code": null,
+      "feedback_ref": null,
+      "evidence_refs": [
+        "option_event_fixture_step_nl"
+      ],
+      "trigger_kind": "verified_output"
+    },
+    {
+      "trigger_version": "step-trigger-v0.1",
+      "source_event_id": "evt_step_state_change",
+      "source_episode_id": "ep_steps",
+      "fulfillment": "implementation",
+      "option_id": "opt_markdown_note_v1",
+      "pi_ref": "markdown-note@v1",
+      "procedure_version": "v1",
+      "pre_state_hash": "state-a",
+      "post_state_hash": "state-b",
+      "repeated_state_hashes": [],
+      "output_ref": null,
+      "error_code": null,
+      "feedback_ref": null,
+      "evidence_refs": [],
+      "trigger_kind": "state_change"
+    },
+    {
+      "trigger_version": "step-trigger-v0.1",
+      "source_event_id": "evt_step_explicit_error",
+      "source_episode_id": "ep_steps",
+      "fulfillment": "implementation",
+      "option_id": "opt_markdown_note_v1",
+      "pi_ref": "markdown-note@v1",
+      "procedure_version": "v1",
+      "pre_state_hash": null,
+      "post_state_hash": null,
+      "repeated_state_hashes": [],
+      "output_ref": null,
+      "error_code": "source_not_found",
+      "feedback_ref": null,
+      "evidence_refs": [],
+      "trigger_kind": "explicit_error"
+    },
+    {
+      "trigger_version": "step-trigger-v0.1",
+      "source_event_id": "evt_step_no_progress",
+      "source_episode_id": "ep_steps",
+      "fulfillment": "implementation",
+      "option_id": "opt_markdown_note_v1",
+      "pi_ref": "markdown-note@v1",
+      "procedure_version": "v1",
+      "pre_state_hash": null,
+      "post_state_hash": null,
+      "repeated_state_hashes": [
+        "state-a",
+        "state-a",
+        "state-a"
+      ],
+      "output_ref": null,
+      "error_code": null,
+      "feedback_ref": null,
+      "evidence_refs": [],
+      "trigger_kind": "no_progress"
+    },
+    {
+      "trigger_version": "step-trigger-v0.1",
+      "source_event_id": "evt_step_terminal_feedback",
+      "source_episode_id": "ep_steps",
+      "fulfillment": "implementation",
+      "option_id": "opt_markdown_note_v1",
+      "pi_ref": "markdown-note@v1",
+      "procedure_version": "v1",
+      "pre_state_hash": null,
+      "post_state_hash": null,
+      "repeated_state_hashes": [],
+      "output_ref": null,
+      "error_code": null,
+      "feedback_ref": "evt_external_acceptance",
+      "evidence_refs": [],
+      "trigger_kind": "terminal_feedback"
+    },
+    {
+      "trigger_version": "step-trigger-v0.1",
+      "source_event_id": "evt_step_user_feedback",
+      "source_episode_id": "ep_steps",
+      "fulfillment": "implementation",
+      "option_id": "opt_markdown_note_v1",
+      "pi_ref": "markdown-note@v1",
+      "procedure_version": "v1",
+      "pre_state_hash": null,
+      "post_state_hash": null,
+      "repeated_state_hashes": [],
+      "output_ref": null,
+      "error_code": null,
+      "feedback_ref": "evt_user_acceptance",
+      "evidence_refs": [],
+      "trigger_kind": "user_feedback"
+    }
+  ],
+  "invalid": [
+    {
+      "name": "output without a reference",
+      "base": 0,
+      "change": {
+        "output_ref": null
+      }
+    },
+    {
+      "name": "missing pre-state",
+      "base": 2,
+      "change": {
+        "pre_state_hash": null
+      }
+    },
+    {
+      "name": "unchanged state",
+      "base": 2,
+      "change": {
+        "post_state_hash": "state-a"
+      }
+    },
+    {
+      "name": "error without a code",
+      "base": 3,
+      "change": {
+        "error_code": null
+      }
+    },
+    {
+      "name": "incomplete state history",
+      "base": 4,
+      "change": {
+        "repeated_state_hashes": [
+          "state-a",
+          null,
+          "state-a"
+        ]
+      }
+    },
+    {
+      "name": "single state",
+      "base": 4,
+      "change": {
+        "repeated_state_hashes": [
+          "state-a"
+        ]
+      }
+    },
+    {
+      "name": "differing states",
+      "base": 4,
+      "change": {
+        "repeated_state_hashes": [
+          "state-a",
+          "state-b"
+        ]
+      }
+    },
+    {
+      "name": "feedback without a reference",
+      "base": 5,
+      "change": {
+        "feedback_ref": null
+      }
+    },
+    {
+      "name": "run stopping is not a trigger",
+      "base": 5,
+      "change": {
+        "trigger_kind": "run_stopped"
+      }
+    },
+    {
+      "name": "missing procedure version",
+      "base": 0,
+      "change": {
+        "procedure_version": null
+      }
+    },
+    {
+      "name": "invented verdict",
+      "base": 0,
+      "change": {
+        "verdict": "supporting"
+      }
+    },
+    {
+      "name": "hidden reasoning",
+      "base": 0,
+      "change": {
+        "chain_of_thought": "hidden"
+      }
+    },
+    {
+      "name": "absolute path",
+      "base": 0,
+      "change": {
+        "output_ref": "/home/example/out.json"
+      }
+    }
+  ]
+}

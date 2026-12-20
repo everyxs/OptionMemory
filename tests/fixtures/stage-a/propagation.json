@@ -1,0 +1,79 @@
+{
+  "fixture_id": "propagation",
+  "description": "Synthetic. A contradicted premise with one dependent that has an alternative justification and one that does not.",
+  "nodes": [
+    "fact_lineage_rule",
+    "fact_alternative",
+    "policy_parent",
+    "policy_merged",
+    "opt_dependent",
+    "opt_alternative",
+    "opt_unrelated"
+  ],
+  "justifications": [
+    {
+      "id": "j_parent",
+      "conclusion": "policy_parent",
+      "premises": [
+        "fact_lineage_rule"
+      ]
+    },
+    {
+      "id": "j_merged",
+      "conclusion": "policy_merged",
+      "premises": [
+        "policy_parent"
+      ]
+    },
+    {
+      "id": "j_dependent",
+      "conclusion": "opt_dependent",
+      "premises": [
+        "policy_merged"
+      ]
+    },
+    {
+      "id": "j_alternative_1",
+      "conclusion": "opt_alternative",
+      "premises": [
+        "policy_parent"
+      ]
+    },
+    {
+      "id": "j_alternative_2",
+      "conclusion": "opt_alternative",
+      "premises": [
+        "fact_alternative"
+      ]
+    }
+  ],
+  "contradicted": "fact_lineage_rule",
+  "expected": {
+    "affected": [
+      "opt_alternative",
+      "opt_dependent",
+      "policy_merged",
+      "policy_parent"
+    ],
+    "still_justified": [
+      "opt_alternative"
+    ],
+    "unchanged": [
+      "fact_alternative",
+      "opt_unrelated"
+    ],
+    "consequence": {
+      "rule_id": "affected",
+      "rule_version": "fixed-horn-v0.1",
+      "generated": false,
+      "read_only": true,
+      "authority_effects": {
+        "transfers_support": false,
+        "grants_canonical_fact_status": false,
+        "expands_mandate": false,
+        "expands_budget": false,
+        "grants_execution_authority": false
+      }
+    }
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "fixture_id": "audit-overflow",
+  "description": "Synthetic. Four eligible candidates with an audit budget of two; overflow stays pending and visible.",
+  "audit_budget": 2,
+  "evaluation_episode_id": "ep_overflow",
+  "selected_option_id": "opt_markdown_note_v1",
+  "selected_option_event_id": "option_event_fixture_overflow",
+  "compatibility_version": "fixture-compat-v0.1",
+  "evidence_mode": "simulated",
+  "expected_effects": [
+    {
+      "field": "lineage_complete",
+      "op": "eq",
+      "value": true
+    }
+  ],
+  "failure_evidence": [],
+  "candidates": [
+    {
+      "candidate_id": "cand_overflow_a",
+      "candidate_version": "v1",
+      "provenance_refs": [
+        "trajectory://fixture/overflow-a"
+      ]
+    },
+    {
+      "candidate_id": "cand_overflow_b",
+      "candidate_version": "v1",
+      "provenance_refs": [
+        "trajectory://fixture/overflow-b"
+      ]
+    },
+    {
+      "candidate_id": "cand_overflow_c",
+      "candidate_version": "v1",
+      "provenance_refs": [
+        "trajectory://fixture/overflow-c"
+      ]
+    },
+    {
+      "candidate_id": "cand_overflow_d",
+      "candidate_version": "v1",
+      "provenance_refs": [
+        "trajectory://fixture/overflow-d"
+      ]
+    }
+  ],
+  "expected": {
+    "audited": [
+      "cand_overflow_a",
+      "cand_overflow_b"
+    ],
+    "overflow_pending": [
+      "cand_overflow_c",
+      "cand_overflow_d"
+    ],
+    "executions": 1,
+    "unrelated_execution_blocked": false
+  }
+}
