@@ -3,7 +3,7 @@ lang: en
 canonical: devNotes/stage-a/pr01-contracts.md
 translation_status: reviewed
 owner: Line 1 (ADR/schema/migration) and Line 2 (S6/S7/S8 evidence contracts)
-spec_version: 0.6.0
+spec_version: 0.6.1
 status: in_iteration
 change_control: Follow iterative-testing.md
 source_commit: ec6e40c
@@ -82,7 +82,7 @@ Allowed values:
 Create these types in `src/datastore/evidence-envelope.ts`:
 
 ```ts
-import type { EvidenceMode } from "../memory/planner";
+import type { EvidenceMode } from "../runtime/learning-contracts";
 
 export type SourceKind = "markdown" | "skill" | "csv" | "jsonl" | "trajectory";
 
@@ -418,3 +418,4 @@ Unknown numeric confidence, probability, state, reward, and cost remain null/unc
 - **0.5.0 (2026-11-24):** Added unified Decision-Gated NL/implementation Option bundles, immutable trajectory-policy packages, prequential fan-out audit/verdict identities, deterministic retrieval, and fixed Horn/why-provenance propagation contracts. No implementation or acceptance claim.
 
 - **0.6.0 (delegated-authority refinement):** Added standing-mandate and operator/`policy_auto` evidence contracts, transition-specific automatic/escalated behavior, declarative-admission delegation, and legacy unknown-value compatibility requirements. No new approval relation, Schema 15, implementation, or acceptance claim.
+- **0.6.1 (2026-12-20, PR01B, test iteration 2):** Clarification only; pending experienced review. Spec ambiguity: `src/memory/planner.ts` exports `ExecutionMode`, not `EvidenceMode`, so the S7 example now imports the PR01A type from `learning-contracts.ts`. The S7 idempotency key follows the PR03 envelope tuple, and `envelope_id` derives from namespace plus that key. Absent consent on personal evidence normalizes to `required`; denied consent is not prompted for again. S8-01 reuses `validateLearningRunIndependence`. No existing test expectation changed. Evidence: `tests/stage-a-observation-contracts.test.ts` (S7-01, S8-01, OBS-C01–10).
