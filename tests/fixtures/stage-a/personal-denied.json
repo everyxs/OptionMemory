@@ -1,0 +1,36 @@
+{
+  "fixture_id": "personal-denied",
+  "description": "Synthetic. Personal observation with consent denied.",
+  "input": {
+    "source_kind": "jsonl",
+    "source_ref": "jsonl://fixture/personal#1",
+    "snapshot_ref": null,
+    "connector_version": "fixture-v0.1",
+    "namespace": "fixture-project",
+    "task_signature": null,
+    "evidence_mode": "real",
+    "observed_at": 1764000000,
+    "payload": {
+      "observation_kind": "instruction",
+      "actor": "user",
+      "source_event_id": "evt_personal_denied",
+      "principal_id": "principal_a",
+      "personal": true,
+      "consent": "denied",
+      "pattern": {
+        "kind": "preference",
+        "scope": "principal",
+        "value": {
+          "subject": "reply_length",
+          "value": "short"
+        }
+      },
+      "influenced_by_fact_ids": []
+    },
+    "payload_ref": null
+  },
+  "expected": {
+    "persist": false,
+    "classification": null
+  }
+}

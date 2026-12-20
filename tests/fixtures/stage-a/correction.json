@@ -1,0 +1,55 @@
+{
+  "fixture_id": "correction",
+  "description": "Synthetic. Correction of assertion.json: new source event, same target.",
+  "input": {
+    "source_kind": "jsonl",
+    "source_ref": "jsonl://fixture/assertions#2",
+    "snapshot_ref": null,
+    "connector_version": "fixture-v0.1",
+    "namespace": "fixture-project",
+    "task_signature": null,
+    "evidence_mode": "real",
+    "observed_at": 1764000000,
+    "payload": {
+      "observation_kind": "correction",
+      "actor": "user",
+      "source_event_id": "evt_correction",
+      "principal_id": null,
+      "personal": false,
+      "consent": "not_required",
+      "pattern": {
+        "kind": "project_assertion",
+        "scope": "project:example",
+        "value": {
+          "subject": "build_output",
+          "value": "build"
+        }
+      },
+      "influenced_by_fact_ids": []
+    },
+    "payload_ref": null
+  },
+  "expected": {
+    "persist": true,
+    "corrects": "assertion",
+    "classification": {
+      "classification": "declarative",
+      "classifier_version": "observation-classifier-contract-v0.1",
+      "status": "classified",
+      "source_refs": [
+        "jsonl://fixture/assertions#2"
+      ],
+      "components": [
+        {
+          "lane": "declarative",
+          "candidate_type": "fact_candidate",
+          "admission_gate": "s6_nu_gate",
+          "source_refs": [
+            "jsonl://fixture/assertions#2"
+          ]
+        }
+      ],
+      "unmapped": []
+    }
+  }
+}
