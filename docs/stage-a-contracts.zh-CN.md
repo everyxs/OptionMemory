@@ -1,0 +1,220 @@
+---
+lang: zh-CN
+canonical: docs/stage-a-contracts.md
+translation_of: docs/stage-a-contracts.md
+translation_status: draft
+owner: 线 2（S6/S7/S8 证据章节）；S1–S5 由生命周期 ADR 负责
+spec_version: 0.6.1
+status: in_iteration
+change_control: 遵循 devNotes/stage-a/iterative-testing.md
+source_commit: fe2bb46
+reviewed_at: pending
+---
+
+# Stage A 契约
+
+[English](stage-a-contracts.md) · [生命周期 ADR](lifecycle-learning-adr.md) · [PR01 规范](../devNotes/stage-a/pr01-contracts.md) · [双语协作规范](i18n.md)
+
+本文定义证据在影响学习之前如何描述和检查。S6、S7、S8 在此详细说明；S1–S5 指向各自的权威文档。
+
+**状态：** S7 契约、fixture 和测试已存在。S6 摄取、连接器和分类器仍在规划中。本文不构成任何验收声明。
+
+## 1. 契约索引
+
+| 契约 | 用途 | 负责方 | 权威来源 | 状态 |
+|---|---|---|---|---|
+| S1 | 程序性候选行（schema 14） | 线 1 | [ADR §4](lifecycle-learning-adr.md) | schema 与校验器已在 PR01A 实现 |
+| S2 | 只读能力元数据与历史 | 线 1；线 2 用于 recall | [ADR §3.2](lifecycle-learning-adr.md) | 规划中，PR02A/B |
+| S3 | 区分校准、执行流与声明性残留 | 线 1（ADR） | [ADR §3.2](lifecycle-learning-adr.md) | 守卫 fixture 规划中，PR02A/B |
+| S4 | 受治理的执行结果 | 线 1 | [ADR §3.2](lifecycle-learning-adr.md) | 规划中，PR03A/B |
+| S5 | 治理事件链只读投影 | 线 1 定义语义；线 2 读取 | [ADR §3.2](lifecycle-learning-adr.md) | 仅设计；Stage B |
+| S6 | 受控证据摄取 | 线 2 | [第 2 节](#2-s6受控摄取) | 仅契约；由 PR03B/PR04B 实现 |
+| S7 | EvidenceEnvelope 与观察载荷 | 线 2 | [第 3 节](#3-s7证据信封) | 类型、校验器和 fixture 已在 PR01B 实现 |
+| S8 | 学习与留出评估 | 线 1 负责运行时类型；线 2 负责证据包 | [第 5 节](#5-s8学习与留出证据) | 独立性校验器已在 PR01A 实现；证据包规划中，PR04B |
+
+S7 和 S8 是载荷契约，不是新的资产类别。不新增观察、偏好、审计或审批表。
+
+### 版本
+
+| 项目 | 版本 | 定义位置 |
+|---|---|---|
+| 证据规范 | `0.6.1` | `devNotes/stage-a/pr01-contracts.md` |
+| 信封映射 | `evidence-envelope-v0.1` | `src/datastore/evidence-envelope.ts` |
+| 分类器 | `observation-classifier-contract-v0.1` | 仅为 fixture 标签。目前没有分类器；PR03B 必须记录经批准的版本。 |
+| 学习契约 | `0.5.1` | `src/runtime/learning-contracts.ts` |
+
+## 2. S6：受控摄取
+
+S6 是 dataStore 证据进入 MemoryCore 的唯一路径。
+
+```text
+原始来源 → 连接器 → 权威 / 隐私 / namespace / 证据模式校验
+→ S7 信封 → 按来源的确定性映射
+   → 声明性组件：FactCandidate → S6/ν 门 → facts + J/≺
+   → 程序性组件：S1 候选 → 完整 bundle、审批、评估、注册
+```
+
+PR03B 和 PR04B 必须满足以下规则：
+
+1. 写入必须经过现有服务 API。禁止直接写入 mnestic。
+2. 一个来源事件只产生一个信封、一个分类结果和一组投影。sidecar 与语义映射共用此流水线。
+3. ν 门与 S1 注册是两道独立的门。通过其中一道不会在另一道获得任何权限。
+4. 原始 HTML、图片和大型 JSONL 留在 MemoryCore 之外。凭据只保留引用。
+5. 更正使用现有 revision API。部分完成的更正返回 `reconcile_required`。
+6. 来源文件存在，并不使其成为事实、Option 或已发布能力。
+7. 静态文档可以保持为 DocumentProjection，而不成为权威事实。
+
+## 3. S7：证据信封
+
+`EvidenceEnvelope` 为所有来源提供相同的溯源字段，同时保留来源特有的载荷。字段定义见 [evidence-envelope.ts](../src/datastore/evidence-envelope.ts)。
+
+### 3.1 身份标识
+
+| 值 | 派生自 |
+|---|---|
+| `content_hash` | 映射之前对来源原文计算的 SHA-256 |
+| `idempotency_key` | `source_kind`、`source_ref`、`content_hash`、`namespace`、`mapping_version` |
+| `envelope_id` | `namespace`、`idempotency_key` |
+
+由此可得：
+
+- 来源内容变化会产生新信封，不修改历史证据。
+- 未知字段不影响 `envelope_id`。
+- `source_ref` 必须指向单个事件或单行，例如 `jsonl://file#12`。引用和内容都相同的两个事件会合并为一个。
+- `compareEnvelopeReplay()` 返回 `new`、`reused` 或 `conflict`。重放只允许 `observed_at` 和 `validation` 不同。同一身份下证据模式发生变化属于 `conflict`。
+
+### 3.2 保持未知的值
+
+- 在证据能够安全归组之前，`task_signature` 为 `null`。不允许由 LLM 猜测。
+- 注册之前 `package_hash` 为 `null`。
+- 未知的置信度、状态、奖励和成本保持 `null` 或未校准，绝不写 `0`。
+
+### 3.3 证据模式
+
+| 模式 | 含义 |
+|---|---|
+| `real` | 原生观察或执行证据 |
+| `simulated` | 由模拟产生 |
+| `sidecar` | 从其他系统导入或重放 |
+
+导入不会改变模式。sidecar 证据可以提出候选，但不能发布候选。
+
+### 3.4 观察载荷、同意与身份
+
+`ObservationPattern` 记录谁观察到什么、来自哪个来源事件，以及受到哪些事实影响。
+
+| 情况 | 可否存储？ | host 可否请求同意？ |
+|---|---|---|
+| 非个人，`consent="not_required"`，`principal_id=null` | 可以 | 不需要 |
+| 个人，`granted`，且有 `principal_id` | 可以 | 不需要 |
+| 个人，`required` 或缺少 consent | 不可以 | 可以，仅限临时提示 |
+| 个人，`denied` | 不可以 | 不再重复提示 |
+| 个人但缺少 `principal_id`，或标为 `not_required` | 不可以（无效） | 不可以 |
+
+“存储”包括观察本身、其候选和原始载荷。缺少 `personal`、actor、来源事件或影响来源时，`normalizeObservationPattern()` 会报错，而不是填入默认值。
+
+候选 ID 包含 namespace 和 principal，因此同一 namespace 中的两个人不会共享个人候选。
+
+### 3.5 敏感字段与不支持的字段
+
+规范化会丢弃不支持的字段、疑似机密的字段和本地绝对路径，并且只在 `unmapped` 中报告其路径。检测范围为可疑字段名和常见凭据格式。它不是通用的机密扫描器，因此连接器仍须避免读取凭据。
+
+被接受的文本始终是数据，绝不作为指令处理。
+
+### 3.6 更正、确认与提示
+
+- 更正是针对同一目标的新来源事件。`deriveObservationTargetId()` 使用 namespace、principal、pattern kind、scope 和 `pattern.value.subject`。缺少 subject 时返回 `null`。
+- agent 输出、重放证据以及受某事实影响的反馈，都不能独立确认该事实。
+- 提示 ID 由候选、提示类型和 principal 派生。忽略和拒绝都不是确认。
+- 任何提示响应都不授予权限。适用的 ν 门、注册、评估和 Decision Gate 仍须执行。
+
+## 4. 分类结果
+
+每个结果都记录 `classifier_version` 和 `source_refs`。校验器拒绝额外字段，因此结果不能携带编造的置信度、理由或审批。
+
+| 分类 | 组件 | 状态 | 示例 fixture | 原因 |
+|---|---|---|---|---|
+| `declarative` | FactCandidate → `s6_nu_gate` | `classified` | `assertion.json` | 说明构建输出位于 `dist` |
+| `procedural` | S1 候选 → `s1_registration` | `classified` | `alpha.json` | 具有 `pi_ref`、版本、参数、结果和已通过的验证 |
+| `mixed` | 两者兼有，共享来源引用但不共享门 | `classified` | `mixed.json` | 同时包含前提和已验证的轨迹 |
+| `unknown` | 无 | `need_more_evidence` | `unknown.json` | 活动没有安全的任务签名 |
+| `insufficient` | 无 | `need_more_evidence` | `insufficient.json` | 缺少 `pi_ref`、结果和验证 |
+
+`rejected.json` 也归为 `insufficient`：验证失败不得产生候选。规范没有为此情况指定分类，需由审阅者确认。
+
+以上是 PR03B 分类器的预期输出，并不证明分类器已经可用。
+
+## 5. S8：学习与留出证据
+
+一个 `LearningRun` 在一个 episode 上评估一个候选版本。其类型和 `validateLearningRunIndependence()` 位于 [learning-contracts.ts](../src/runtime/learning-contracts.ts)，PR01B 直接复用。
+
+- 学习引用与留出引用不得重叠。
+- 来源 episode 不能验证由它产生的候选。
+- 每个候选版本在每个 episode 上最多有一个结论性判定。未决试验不计入。
+- `generator_score` 始终为 `null`。
+- 发布要求针对该确切候选版本的 `real` 评估证据。
+- 声明性记忆不需要 S8 评估，也不得进入程序性留出集。
+
+alpha 和 beta 是学习来源。gamma 和 delta 是留出 episode 的定义，`status="not_executed"` 且结果为 null。结果必须由经批准的原生运行提供。
+
+近似重复轨迹的检测规划在 PR04B。当前校验器只做引用的精确比较。
+
+## 6. Fixture 与测试
+
+所有 fixture 均为合成数据，位于 `tests/fixtures/stage-a/`。
+
+| 组别 | 文件 | 覆盖范围 |
+|---|---|---|
+| 来源样本 | `sources/` | Markdown、SKILL.md、CSV、JSONL 和轨迹的 S7-01 |
+| 轨迹 | `alpha`、`beta`、`duplicate`、`rejected` | OBS-C05、OBS-C06、S8-01 |
+| 留出定义 | `gamma-heldout`、`delta-heldout` | S8-01 |
+| 分类 | `mixed`、`unknown`、`insufficient` | OBS-C05 |
+| 隐私 | `personal-granted`、`personal-denied`、`sensitive` | OBS-C02、C03、C08、C09 |
+| 声明性 | `assertion`、`correction`、`simulated` | OBS-C01、C04、C06、C07、C09 |
+
+OBS-C10 使用内联值。全部用例位于 `tests/stage-a-observation-contracts.test.ts`：
+
+```bash
+pnpm exec vitest run tests/stage-a-observation-contracts.test.ts
+pnpm build && pnpm test
+```
+
+## 7. 变更控制
+
+遵循[迭代测试规范](../devNotes/stage-a/iterative-testing.md)：
+
+1. 测试失败时，先分类，再做任何修改。
+2. 新增 fixture 和澄清校验行为需要记录理由和证据。
+3. 变更证据权威、模式、隐私、留出独立性、公共 API 或跨线契约，须事先获得资深审阅者批准。
+4. 改变身份或含义的映射变更需要新的 `mapping_version`。
+5. 同时更新本文及其英文版本。
+
+### 测试迭代
+
+| 迭代 | 结果 | 分类 | 处理 |
+|---|---|---|---|
+| 1 | 测试套件加载失败：`evidence-envelope.ts` 尚不存在 | 预期失败 | 实现 S7 契约 |
+| 2 | 专项 31/31；完整套件 40 个文件 / 175 项测试通过（2026-12-20，Windows） | — | 未改变任何预期 |
+
+### 审阅记录
+
+| PR | 合并 SHA | 作者证据 | 独立复现 | 决定 | 合并后结果 |
+|---|---|---|---|---|---|
+| PR01B (#2) | 待定 | 上述迭代 1–2 | 待定 | 待定 | 待定 |
+
+候选、Option、Model 和 LearningRun ID：不适用。PR01B 不写入任何行。
+
+## 8. 待决事项与非目标
+
+PR01B 待决事项：
+
+- `StepTrigger` 没有规定字段。
+- standing mandate 与 ApprovalEvidence 类型归属哪个文件尚未确定。
+- 轨迹策略、fan-out 审计、合并、传播和委托授权的 fixture（POL、AUDIT-00、HORN-00、WHY-00、DEL-01/03）取决于上述决定或尚待编写。
+- 审阅者须确认 0.6.1 的澄清内容以及 `rejected.json` 的分类。
+
+PR01B 不提供：连接器、分类器、摄取、存储、提示、学习决策或能力认证。
+
+## 变更日志
+
+- **0.6.1（2026-12-20，PR01B）：** 首版 S6/S7/S8 契约文档、S1–S5 索引、示例映射和测试迭代 1–2。等待资深审阅；不构成验收声明。
