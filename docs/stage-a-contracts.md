@@ -4,7 +4,7 @@ canonical: docs/stage-a-contracts.md
 translation_of: docs/stage-a-contracts.zh-CN.md
 translation_status: draft
 owner: Line 2 (S6/S7/S8 evidence sections); S1–S5 are owned by the lifecycle ADR
-spec_version: 0.6.1
+spec_version: 0.6.2
 status: in_iteration
 change_control: Follow devNotes/stage-a/iterative-testing.md
 source_commit: fe2bb46
@@ -38,8 +38,11 @@ S7 and S8 are payload contracts, not new asset families. No observation, prefere
 
 | Item | Version | Defined in |
 |---|---|---|
-| Evidence specification | `0.6.1` | `devNotes/stage-a/pr01-contracts.md` |
+| Evidence specification | `0.6.2` | `devNotes/stage-a/pr01-contracts.md` |
 | Envelope mapping | `evidence-envelope-v0.1` | `src/datastore/evidence-envelope.ts` |
+| Step trigger | `step-trigger-v0.1` | `src/datastore/evidence-envelope.ts` |
+| Trajectory policy package | `trajectory-policy-v0.1` | `src/runtime/learning-contracts.ts` |
+| Fixed Horn rules | `fixed-horn-v0.1` | `src/runtime/learning-contracts.ts` |
 | Classifier | `observation-classifier-contract-v0.1` | Fixture label only. No classifier exists; PR03B must record an approved version. |
 | Learning contracts | `0.5.1` | `src/runtime/learning-contracts.ts` |
 
@@ -128,6 +131,39 @@ Accepted text remains data. It is never treated as an instruction.
 - A prompt ID is derived from candidate, prompt kind, and principal. Dismissal and rejection are not confirmation.
 - No prompt response grants authority. The applicable ν-gate, registration, evaluation, and Decision Gate still run.
 
+### 3.7 Step triggers
+
+`StepTrigger` is an envelope payload that marks a step worth examining. It is not a candidate, a verdict, or a validation vote. The envelope supplies namespace, evidence mode, and idempotency.
+
+| Trigger | Required evidence |
+|---|---|
+| `verified_output` | `output_ref` and at least one evidence reference |
+| `state_change` | Two different, non-null state hashes |
+| `explicit_error` | `error_code` |
+| `no_progress` | At least two identical, complete state hashes |
+| `terminal_feedback`, `user_feedback` | `feedback_ref` |
+
+- Every trigger names its source episode, Option, fulfillment kind, and exact implementation or policy version.
+- State that was not captured stays `null`.
+- A run completing or stopping is not a trigger, because it does not show success or failure.
+- Feedback is referenced, not copied. Personal feedback needs its own `ObservationPattern`, where the consent rules in 3.4 apply.
+- Extra fields such as a verdict or hidden reasoning are rejected.
+
+### 3.8 Authority references
+
+S7 may carry sanitized references to an approval and to the standing policy behind it. Line 2 transports them. Line 1 and the host decide whether they are genuine and sufficient.
+
+| Shape | Contents |
+|---|---|
+| `AuthorityEvidenceReference` | `operator` or `policy_auto`, host evidence and actor references, transition, exact candidate, package, scope, effects, and budget |
+| `StandingPolicyReference` | Issuer, version, scope, allowed effects, budget, permitted transitions, expiry, and revocation |
+
+`findAuthorityDiscrepancies()` compares both with the requested transition and returns reason codes such as `policy_expired` or `package_hash_mismatch`. **An empty list is not an approval**, and the result always states `grants_authority: false`.
+
+- Plain strings and prose are rejected. A well-formed reference can still be false, so the host must resolve it.
+- Scope must match exactly. An unknown budget is a discrepancy, not an unlimited budget.
+- Declarative admission has its own transition and carries no package hash or procedure family.
+
 ## 4. Classification results
 
 Every result records `classifier_version` and `source_refs`. The validator rejects extra fields, so a result cannot carry invented confidence, rationale, or approval.
@@ -136,6 +172,7 @@ Every result records `classifier_version` and `source_refs`. The validator rejec
 |---|---|---|---|---|
 | `declarative` | FactCandidate → `s6_nu_gate` | `classified` | `assertion.json` | States that build output is in `dist` |
 | `procedural` | S1 candidate → `s1_registration` | `classified` | `alpha.json` | Has `pi_ref`, version, arguments, outcome, and accepted verification |
+| `procedural` (trajectory policy) | S1 candidate → `s1_registration` | `classified` | `nl-alpha.json` | Has an exact policy version and hash, an outcome, and accepted verification |
 | `mixed` | Both, sharing a source ref but not a gate | `classified` | `mixed.json` | Contains a premise and a verified trajectory |
 | `unknown` | None | `need_more_evidence` | `unknown.json` | Activity has no safe task signature |
 | `insufficient` | None | `need_more_evidence` | `insufficient.json` | Lacks `pi_ref`, outcome, and verification |
@@ -155,7 +192,7 @@ A `LearningRun` evaluates one candidate version on one episode. Its types and `v
 - Release requires `real` evaluation evidence for the exact candidate version.
 - Declarative memories do not need S8 evaluation and must not enter procedural held-out sets.
 
-Alpha and beta are learning sources. Gamma and delta are held-out episode definitions with `status="not_executed"` and null results. An approved native run must supply the results.
+Alpha and beta are learning sources. Gamma and delta are held-out episode definitions, as are their `nl-` counterparts, with `status="not_executed"` and null results. An approved native run must supply the results.
 
 Detection of near-duplicate trajectories is planned for PR04B. The current validator compares references exactly.
 
@@ -171,6 +208,15 @@ All fixtures are synthetic and live in `tests/fixtures/stage-a/`.
 | Classification | `mixed`, `unknown`, `insufficient` | OBS-C05 |
 | Privacy | `personal-granted`, `personal-denied`, `sensitive` | OBS-C02, C03, C08, C09 |
 | Declarative | `assertion`, `correction`, `simulated` | OBS-C01, C04, C06, C07, C09 |
+| Step triggers | `step-triggers` | Valid and invalid payloads for both fulfillment kinds |
+| NL policies | `nl-alpha`, `nl-beta`, `nl-gamma-heldout`, `nl-delta-heldout`, `nl-tool-bypass` | POL-01, S8-01 |
+| Audits | `fanout`, `terminal-pending`, `audit-overflow` | AUDIT-00 |
+| Merges | `merge-a`, `merge-b`, `merge-material` | WHY-00 |
+| Propagation and rules | `propagation`, `invalid-rule` | HORN-00 |
+| Retrieval | `retrieval-paraphrases` | Structural filters for RET-01/02 |
+| Delegated authority | `delegated-authority` | DEL-01, DEL-03 |
+
+The audit, merge, propagation, and retrieval fixtures define expected results for PR03 and PR04. Their tests check that the data is consistent and passes the PR01A validators. They do not show that fan-out, merging, propagation, or retrieval works.
 
 OBS-C10 uses inline values. All cases are in `tests/stage-a-observation-contracts.test.ts`:
 
@@ -195,12 +241,14 @@ Follow [iterative testing](../devNotes/stage-a/iterative-testing.md):
 |---|---|---|---|
 | 1 | Suite failed to load: `evidence-envelope.ts` did not exist | Expected failure | Implemented the S7 contract |
 | 2 | Focused 31/31; full suite 40 files / 175 tests passed (2026-12-20, Windows) | — | No expectation changed |
+| 3 | 43 of 86 focused tests failed: step-trigger and authority functions did not exist | Expected failure | Implemented sections 3.7 and 3.8 |
+| 4 | Focused 86/86; full suite 40 files / 230 tests passed (2026-12-20, Windows) | — | No expectation changed |
 
 ### Review log
 
 | PR | Merge SHA | Author evidence | Independent reproduction | Decision | Post-merge result |
 |---|---|---|---|---|---|
-| PR01B (#2) | pending | Iterations 1–2 above | pending | pending | pending |
+| PR01B (#2) | pending | Iterations 1–4 above | pending | pending | pending |
 
 Candidate, Option, Model, and LearningRun IDs: not applicable. PR01B writes no rows.
 
@@ -208,13 +256,15 @@ Candidate, Option, Model, and LearningRun IDs: not applicable. PR01B writes no r
 
 Open for PR01B:
 
-- `StepTrigger` has no specified fields.
-- The owning file for standing-mandate and ApprovalEvidence types is undecided.
-- Fixtures for trajectory policies, fan-out audits, merges, propagation, and delegated authority (POL, AUDIT-00, HORN-00, WHY-00, DEL-01/03) depend on these decisions or remain to be written.
 - The reviewer must confirm the 0.6.1 clarifications and the classification of `rejected.json`.
+- The reviewer must confirm the `StepTrigger` fields in 3.7. The specification named the triggers but not the fields.
+- Line 1 must confirm the authority reference shapes and transition names in 3.8 before PR02A or PR03A relies on them.
+
+Deferred to PR03B: the normalized evidence-field registry for effect predicates.
 
 Not provided by PR01B: connectors, a classifier, ingestion, storage, prompts, learning decisions, or capability certification.
 
 ## Change log
 
+- **0.6.2 (2026-12-20, PR01B):** Added step triggers, authority references, and the policy, audit, merge, propagation, retrieval, and delegated-authority fixtures. Test iterations 3–4. Pending experienced review; no acceptance claim.
 - **0.6.1 (2026-12-20, PR01B):** Initial S6/S7/S8 contract document, S1–S5 index, sample mappings, and test iterations 1–2. Pending experienced review; no acceptance claim.

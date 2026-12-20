@@ -3,7 +3,7 @@ lang: en
 canonical: devNotes/stage-a/pr01-contracts.md
 translation_status: reviewed
 owner: Line 1 (ADR/schema/migration) and Line 2 (S6/S7/S8 evidence contracts)
-spec_version: 0.6.1
+spec_version: 0.6.2
 status: in_iteration
 change_control: Follow iterative-testing.md
 source_commit: ec6e40c
@@ -419,3 +419,4 @@ Unknown numeric confidence, probability, state, reward, and cost remain null/unc
 
 - **0.6.0 (delegated-authority refinement):** Added standing-mandate and operator/`policy_auto` evidence contracts, transition-specific automatic/escalated behavior, declarative-admission delegation, and legacy unknown-value compatibility requirements. No new approval relation, Schema 15, implementation, or acceptance claim.
 - **0.6.1 (2026-12-20, PR01B, test iteration 2):** Clarification only; pending experienced review. Spec ambiguity: `src/memory/planner.ts` exports `ExecutionMode`, not `EvidenceMode`, so the S7 example now imports the PR01A type from `learning-contracts.ts`. The S7 idempotency key follows the PR03 envelope tuple, and `envelope_id` derives from namespace plus that key. Absent consent on personal evidence normalizes to `required`; denied consent is not prompted for again. S8-01 reuses `validateLearningRunIndependence`. No existing test expectation changed. Evidence: `tests/stage-a-observation-contracts.test.ts` (S7-01, S8-01, OBS-C01–10).
+- **0.6.2 (2026-12-20, PR01B, test iteration 4):** Backward-compatible clarification; pending experienced review. Spec ambiguity: step triggers were listed without fields, so `StepTrigger` (`step-trigger-v0.1`) now requires the evidence each trigger kind depends on, and run completion/stopping is not a trigger. Per the ownership map, Line 2 carries sanitized `AuthorityEvidenceReference` and `StandingPolicyReference` shapes; `findAuthorityDiscrepancies` reports mismatches and never grants authority, and Line 1 retains approval semantics. Added the 0.5.0 policy/audit/merge/propagation/retrieval fixtures and the DEL-01/03 fixtures. The normalized evidence-field registry remains in PR03B. No existing test expectation changed. Evidence: `tests/stage-a-observation-contracts.test.ts`.
