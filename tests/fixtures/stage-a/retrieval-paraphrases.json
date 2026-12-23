@@ -1,0 +1,74 @@
+{
+  "fixture_id": "retrieval-paraphrases",
+  "description": "Synthetic. Text similarity must never override the structural filters.",
+  "query": {
+    "namespace": "fixture-project",
+    "principal_id": null,
+    "action_type": "ask",
+    "episode_pattern": "markdown_lineage_*",
+    "text": "Ask for the missing source reference"
+  },
+  "entries": [
+    {
+      "policy_id": "policy_exact",
+      "policy_text": "Ask for the missing source reference before projecting the note.",
+      "namespace": "fixture-project",
+      "principal_id": null,
+      "action_type": "ask",
+      "episode_pattern": "markdown_lineage_*"
+    },
+    {
+      "policy_id": "policy_paraphrase",
+      "policy_text": "Request the absent origin link prior to projection.",
+      "namespace": "fixture-project",
+      "principal_id": null,
+      "action_type": "ask",
+      "episode_pattern": "markdown_lineage_*"
+    },
+    {
+      "policy_id": "policy_wrong_namespace",
+      "policy_text": "Ask for the missing source reference",
+      "namespace": "other-project",
+      "principal_id": null,
+      "action_type": "ask",
+      "episode_pattern": "markdown_lineage_*"
+    },
+    {
+      "policy_id": "policy_wrong_principal",
+      "policy_text": "Ask for the missing source reference",
+      "namespace": "fixture-project",
+      "principal_id": "principal_b",
+      "action_type": "ask",
+      "episode_pattern": "markdown_lineage_*"
+    },
+    {
+      "policy_id": "policy_wrong_action",
+      "policy_text": "Ask for the missing source reference",
+      "namespace": "fixture-project",
+      "principal_id": null,
+      "action_type": "execute",
+      "episode_pattern": "markdown_lineage_*"
+    },
+    {
+      "policy_id": "policy_wrong_scope",
+      "policy_text": "Ask for the missing source reference",
+      "namespace": "fixture-project",
+      "principal_id": null,
+      "action_type": "ask",
+      "episode_pattern": "csv_import_*"
+    }
+  ],
+  "expected": {
+    "eligible": [
+      "policy_exact",
+      "policy_paraphrase"
+    ],
+    "excluded": {
+      "policy_wrong_namespace": "namespace",
+      "policy_wrong_principal": "principal_id",
+      "policy_wrong_action": "action_type",
+      "policy_wrong_scope": "episode_pattern"
+    },
+    "semantic_score": null
+  }
+}

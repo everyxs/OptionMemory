@@ -1,0 +1,87 @@
+{
+  "fixture_id": "rejected",
+  "description": "Synthetic. Verification rejected; persisted as negative evidence, cannot become a candidate, and is not a clarification or retry request.",
+  "input": {
+    "source_kind": "trajectory",
+    "source_ref": "trajectory://fixture/rejected",
+    "snapshot_ref": null,
+    "connector_version": "fixture-v0.1",
+    "namespace": "fixture-project",
+    "task_signature": {
+      "goal": "Read the declared value from a Markdown note",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "note_ref"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "value"
+        ]
+      },
+      "applicable_scope": {
+        "project": "example",
+        "allowed_effects": [
+          "memory_projection_read"
+        ]
+      },
+      "premise_ids": []
+    },
+    "evidence_mode": "sidecar",
+    "observed_at": 1764000000,
+    "payload": {
+      "observation_kind": "outcome",
+      "actor": "external",
+      "source_event_id": "evt_rejected",
+      "principal_id": null,
+      "personal": false,
+      "consent": "not_required",
+      "pattern": {
+        "kind": "concrete_trajectory",
+        "scope": "project:example",
+        "value": {
+          "episode_id": "ep_rejected",
+          "pi_ref": "markdown-note@v1",
+          "implementation_version": "v1",
+          "arguments": {
+            "note_ref": "fixture://notes/rejected"
+          },
+          "pre_state": {
+            "source_hash": "sha-rejected"
+          },
+          "post_state": {
+            "source_hash": "sha-rejected"
+          },
+          "output": {
+            "value": "B",
+            "chunk_refs": [
+              "chunk://rejected/1"
+            ]
+          },
+          "outcome": "failure",
+          "verification": {
+            "verifier_id": "fixture-verifier",
+            "verdict": "rejected"
+          }
+        }
+      },
+      "influenced_by_fact_ids": []
+    },
+    "payload_ref": null
+  },
+  "expected": {
+    "persist": true,
+    "classification": {
+      "classification": "insufficient",
+      "classifier_version": "observation-classifier-contract-v0.1",
+      "status": "verification_rejected",
+      "source_refs": [
+        "trajectory://fixture/rejected"
+      ],
+      "components": [],
+      "unmapped": []
+    }
+  }
+}

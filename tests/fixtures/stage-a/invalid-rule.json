@@ -1,0 +1,67 @@
+{
+  "fixture_id": "invalid-rule",
+  "description": "Synthetic. Generated Horn content that must never activate.",
+  "rules": [
+    {
+      "name": "generated",
+      "rule": {
+        "rule_id": "affected",
+        "generated": true
+      }
+    },
+    {
+      "name": "raw_script",
+      "rule": {
+        "rule_id": "affected",
+        "generated": false,
+        "raw_cozoscript": "?[id] := *facts{id}"
+      }
+    },
+    {
+      "name": "unsafe_recursion",
+      "rule": {
+        "rule_id": "affected",
+        "generated": false,
+        "unsafe_recursion": true
+      }
+    },
+    {
+      "name": "unsafe_negation",
+      "rule": {
+        "rule_id": "contested",
+        "generated": false,
+        "unsafe_negation": true
+      }
+    },
+    {
+      "name": "unknown_rule",
+      "rule": {
+        "rule_id": "grant_release",
+        "generated": false
+      }
+    },
+    {
+      "name": "r4",
+      "rule": {
+        "rule_id": "R4",
+        "generated": false
+      }
+    }
+  ],
+  "unsafe_effect": {
+    "rule_id": "affected",
+    "rule_version": "fixed-horn-v0.1",
+    "generated": false,
+    "read_only": true,
+    "authority_effects": {
+      "transfers_support": false,
+      "grants_canonical_fact_status": false,
+      "expands_mandate": false,
+      "expands_budget": false,
+      "grants_execution_authority": true
+    }
+  },
+  "expected": {
+    "activated": []
+  }
+}

@@ -1,0 +1,97 @@
+{
+  "fixture_id": "nl-beta",
+  "description": "Synthetic. Trajectory-level natural-language policy episode beta; not an abstract Skill.",
+  "input": {
+    "source_kind": "trajectory",
+    "source_ref": "trajectory://fixture/nl-beta",
+    "snapshot_ref": null,
+    "connector_version": "fixture-v0.1",
+    "namespace": "fixture-project",
+    "task_signature": {
+      "goal": "Resolve incomplete Markdown note lineage",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "note_ref"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "decision"
+        ]
+      },
+      "applicable_scope": {
+        "project": "example",
+        "allowed_effects": [
+          "planner_ask_only"
+        ]
+      },
+      "premise_ids": []
+    },
+    "evidence_mode": "sidecar",
+    "observed_at": 1764000000,
+    "payload": {
+      "observation_kind": "outcome",
+      "actor": "external",
+      "source_event_id": "evt_nl_beta",
+      "principal_id": null,
+      "personal": false,
+      "consent": "not_required",
+      "pattern": {
+        "kind": "policy_trajectory",
+        "scope": "project:example",
+        "value": {
+          "episode_id": "ep_nl_beta",
+          "pi_type": "natural_language",
+          "pi_ref": "policy-note-lineage@v1",
+          "policy_ref": {
+            "policy_id": "policy-note-lineage",
+            "version": "0.1.0",
+            "normalized_policy_hash": "3be5b9554acc9b315a0db13d34c205c3d8df98fd333b551a1bf5957b71e2d612"
+          },
+          "arguments": {
+            "note_ref": "fixture://notes/nl-beta"
+          },
+          "pre_state": {
+            "lineage_complete": false
+          },
+          "post_state": null,
+          "output": {
+            "decision": "ask",
+            "direct_tool_call": false
+          },
+          "outcome": "success",
+          "verification": {
+            "verifier_id": "fixture-verifier",
+            "verdict": "accepted"
+          }
+        }
+      },
+      "influenced_by_fact_ids": []
+    },
+    "payload_ref": null
+  },
+  "expected": {
+    "persist": true,
+    "classification": {
+      "classification": "procedural",
+      "classifier_version": "observation-classifier-contract-v0.1",
+      "status": "classified",
+      "source_refs": [
+        "trajectory://fixture/nl-beta"
+      ],
+      "components": [
+        {
+          "lane": "procedural",
+          "candidate_type": "s1_candidate",
+          "admission_gate": "s1_registration",
+          "source_refs": [
+            "trajectory://fixture/nl-beta"
+          ]
+        }
+      ],
+      "unmapped": []
+    }
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "fixture_id": "terminal-pending",
+  "description": "Synthetic. One pending audit and the feedback that may or may not resolve it.",
+  "audit": {
+    "candidate_id": "cand_acceptance",
+    "candidate_version": "v1",
+    "evaluation_episode_id": "ep_terminal",
+    "selected_option_id": "opt_markdown_note_v1",
+    "selected_option_event_id": "option_event_fixture_terminal",
+    "compatibility_version": "fixture-compat-v0.1",
+    "evidence_mode": "simulated",
+    "expected_effects": [
+      {
+        "field": "user_accepted",
+        "op": "eq",
+        "value": true
+      }
+    ],
+    "failure_evidence": []
+  },
+  "variants": [
+    {
+      "name": "no_feedback",
+      "feedback": null,
+      "expected": {
+        "status": "pending",
+        "provenance_refs": []
+      }
+    },
+    {
+      "name": "external_acceptance",
+      "feedback": {
+        "trigger_kind": "terminal_feedback",
+        "feedback_ref": "evt_external_acceptance",
+        "observed": {
+          "user_accepted": true
+        }
+      },
+      "expected": {
+        "status": "supporting",
+        "provenance_refs": [
+          "evt_external_acceptance"
+        ]
+      }
+    },
+    {
+      "name": "inconclusive_failure",
+      "feedback": {
+        "trigger_kind": "terminal_feedback",
+        "feedback_ref": "evt_run_stopped",
+        "observed": {}
+      },
+      "expected": {
+        "status": "unresolved",
+        "provenance_refs": [
+          "evt_run_stopped"
+        ]
+      }
+    }
+  ]
+}

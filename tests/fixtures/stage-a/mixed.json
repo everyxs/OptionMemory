@@ -1,0 +1,110 @@
+{
+  "fixture_id": "mixed",
+  "description": "Synthetic. Declarative premise plus a concrete parse outcome.",
+  "input": {
+    "source_kind": "trajectory",
+    "source_ref": "trajectory://fixture/mixed",
+    "snapshot_ref": null,
+    "connector_version": "fixture-v0.1",
+    "namespace": "fixture-project",
+    "task_signature": {
+      "goal": "Read the declared value from a Markdown note",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "note_ref"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "value"
+        ]
+      },
+      "applicable_scope": {
+        "project": "example",
+        "allowed_effects": [
+          "memory_projection_read"
+        ]
+      },
+      "premise_ids": []
+    },
+    "evidence_mode": "sidecar",
+    "observed_at": 1764000000,
+    "payload": {
+      "observation_kind": "outcome",
+      "actor": "external",
+      "source_event_id": "evt_mixed",
+      "principal_id": null,
+      "personal": false,
+      "consent": "not_required",
+      "pattern": {
+        "kind": "premise_and_trajectory",
+        "scope": "project:example",
+        "value": {
+          "premise": {
+            "subject": "build_output",
+            "value": "dist"
+          },
+          "trajectory": {
+            "episode_id": "ep_mixed",
+            "pi_ref": "markdown-note@v1",
+            "implementation_version": "v1",
+            "arguments": {
+              "note_ref": "fixture://notes/mixed"
+            },
+            "pre_state": {
+              "source_hash": "sha-mixed"
+            },
+            "post_state": {
+              "source_hash": "sha-mixed"
+            },
+            "output": {
+              "value": "B",
+              "chunk_refs": [
+                "chunk://mixed/1"
+              ]
+            },
+            "outcome": "success",
+            "verification": {
+              "verifier_id": "fixture-verifier",
+              "verdict": "accepted"
+            }
+          }
+        }
+      },
+      "influenced_by_fact_ids": []
+    },
+    "payload_ref": null
+  },
+  "expected": {
+    "persist": true,
+    "classification": {
+      "classification": "mixed",
+      "classifier_version": "observation-classifier-contract-v0.1",
+      "status": "classified",
+      "source_refs": [
+        "trajectory://fixture/mixed"
+      ],
+      "components": [
+        {
+          "lane": "declarative",
+          "candidate_type": "fact_candidate",
+          "admission_gate": "s6_nu_gate",
+          "source_refs": [
+            "trajectory://fixture/mixed"
+          ]
+        },
+        {
+          "lane": "procedural",
+          "candidate_type": "s1_candidate",
+          "admission_gate": "s1_registration",
+          "source_refs": [
+            "trajectory://fixture/mixed"
+          ]
+        }
+      ],
+      "unmapped": []
+    }
+  }
+}
