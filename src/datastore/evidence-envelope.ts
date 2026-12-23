@@ -41,6 +41,11 @@ export const OBSERVATION_CLASSIFICATIONS = [
 ] as const;
 export type ObservationClassificationKind = (typeof OBSERVATION_CLASSIFICATIONS)[number];
 
+export const OBSERVATION_CLASSIFICATION_STATUSES = [
+  "classified", "need_more_evidence", "verification_rejected",
+] as const;
+export type ObservationClassificationStatus = (typeof OBSERVATION_CLASSIFICATION_STATUSES)[number];
+
 export interface TaskSignature {
   goal: string;
   input_schema: Record<string, unknown>;
@@ -110,7 +115,12 @@ export type ObservationComponent =
 export interface ObservationClassification {
   classification: ObservationClassificationKind;
   classifier_version: string;
-  status: "classified" | "need_more_evidence";
+  /**
+   * need_more_evidence: information is missing; a bounded clarification may follow.
+   * verification_rejected: conclusive negative evidence; terminal, never a
+   * clarification or retry request. Only the insufficient classification uses it.
+   */
+  status: ObservationClassificationStatus;
   source_refs: string[];
   components: ObservationComponent[];
   unmapped: string[];
@@ -259,6 +269,14 @@ export function validateEvidenceEnvelope(value: unknown): ContractValidationResu
   ) {
     errors.push("validation requires a known status and string reasons");
   } else if (validation.status === "accepted" && isRecord(value.payload) && "observation_kind" in value.payload) {
+    // Acceptance requires the normalized form: raw input must go through
+    // normalizeObservationPattern() first. Only paths are reported, never values.
+    const normalized = normalizeObservationPattern(value.payload);
+    if (normalized.unmapped.length > 0) {
+      errors.push(`observation cannot be accepted with unmapped fields: ${normalized.unmapped.join(", ")}`);
+    } else if (normalized.observation && canonicalJson(normalized.observation) !== canonicalJson(value.payload)) {
+      errors.push("observation cannot be accepted: payload is not in normalized form");
+    }
     const { persist, reasons } = evaluateObservationPersistence(value.payload);
     if (!persist) errors.push(`observation cannot be accepted: ${reasons.join(", ")}`);
   } else if (validation.status === "accepted" && isRecord(value.payload) && "trigger_version" in value.payload) {
@@ -422,11 +440,18 @@ export function deriveObservationTargetId(namespace: string, observation: Observ
   });
 }
 
-/** Agent output, replayed evidence, and feedback influenced by the target never confirm it. */
+/**
+ * Only a valid, accepted envelope of native real evidence can independently
+ * confirm a target. Sidecar (replayed or imported) and simulated evidence, agent
+ * output, and feedback influenced by the target never do.
+ */
 export function isIndependentConfirmation(
-  observation: ObservationPattern,
+  envelope: EvidenceEnvelope<ObservationPattern>,
   target: { fact_ids: readonly string[]; source_event_ids: readonly string[] },
 ): boolean {
+  if (envelope.evidence_mode !== "real" || envelope.validation?.status !== "accepted") return false;
+  if (!validateEvidenceEnvelope(envelope).ok) return false;
+  const observation = envelope.payload;
   return observation.observation_kind === "confirmation"
     && observation.actor !== "agent"
     && evaluateObservationPersistence(observation).persist
@@ -498,9 +523,21 @@ export function validateObservationClassification(value: unknown): ContractValid
   ) {
     errors.push("mixed components must share a source ref");
   }
-  const expectedStatus = EXPECTED_LANES[value.classification] ? "classified" : "need_more_evidence";
-  if (value.status !== expectedStatus) errors.push(`status must be ${expectedStatus}`);
+  const allowedStatuses: readonly string[] = EXPECTED_LANES[value.classification]
+    ? ["classified"]
+    : value.classification === "insufficient"
+      ? ["need_more_evidence", "verification_rejected"]
+      : ["need_more_evidence"];
+  if (!allowedStatuses.includes(value.status as string)) errors.push(`status must be ${allowedStatuses.join(" or ")}`);
   return result(errors);
+}
+
+/**
+ * True only when information is missing. A rejected verification is final
+ * negative evidence and never starts a clarification prompt or a retry.
+ */
+export function isClarificationEligible(classification: Pick<ObservationClassification, "status">): boolean {
+  return classification.status === "need_more_evidence";
 }
 
 /** A materially changed candidate has a new candidate_id and therefore a new prompt. */

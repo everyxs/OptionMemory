@@ -4,7 +4,7 @@ canonical: docs/stage-a-contracts.md
 translation_of: docs/stage-a-contracts.md
 translation_status: draft
 owner: 线 2（S6/S7/S8 证据章节）；S1–S5 由生命周期 ADR 负责
-spec_version: 0.6.2
+spec_version: 0.6.3
 status: in_iteration
 change_control: 遵循 devNotes/stage-a/iterative-testing.md
 source_commit: fe2bb46
@@ -38,7 +38,7 @@ S7 和 S8 是载荷契约，不是新的资产类别。不新增观察、偏好�
 
 | 项目 | 版本 | 定义位置 |
 |---|---|---|
-| 证据规范 | `0.6.2` | `devNotes/stage-a/pr01-contracts.md` |
+| 证据规范 | `0.6.3` | `devNotes/stage-a/pr01-contracts.md` |
 | 信封映射 | `evidence-envelope-v0.1` | `src/datastore/evidence-envelope.ts` |
 | 步骤触发器 | `step-trigger-v0.1` | `src/datastore/evidence-envelope.ts` |
 | 轨迹策略包 | `trajectory-policy-v0.1` | `src/runtime/learning-contracts.ts` |
@@ -122,12 +122,14 @@ PR03B 和 PR04B 必须满足以下规则：
 
 规范化会丢弃不支持的字段、疑似机密的字段和本地绝对路径，并且只在 `unmapped` 中报告其路径。检测范围为可疑字段名和常见凭据格式。它不是通用的机密扫描器，因此连接器仍须避免读取凭据。
 
+`validation.status="accepted"` 的信封必须以规范化形式携带观察。`validateEvidenceEnvelope()` 会自行执行规范化；如果规范化会丢弃任何字段或改变任何内容，就拒绝该信封。错误信息只列出路径，绝不列出值。原始连接器输入在规范化之前可以保持 `pending`。
+
 被接受的文本始终是数据，绝不作为指令处理。
 
 ### 3.6 更正、确认与提示
 
 - 更正是针对同一目标的新来源事件。`deriveObservationTargetId()` 使用 namespace、principal、pattern kind、scope 和 `pattern.value.subject`。缺少 subject 时返回 `null`。
-- agent 输出、重放证据以及受某事实影响的反馈，都不能独立确认该事实。
+- agent 输出、重放证据以及受某事实影响的反馈，都不能独立确认该事实。`isIndependentConfirmation()` 接收整个信封，而不仅是观察；只有有效、已接受且 `evidence_mode="real"` 的信封才会返回 `true`。sidecar、simulated、pending 或伪造的信封永远不能确认。
 - 提示 ID 由候选、提示类型和 principal 派生。忽略和拒绝都不是确认。
 - 任何提示响应都不授予权限。适用的 ν 门、注册、评估和 Decision Gate 仍须执行。
 
@@ -176,8 +178,9 @@ S7 可以携带经过清理的引用，指向某项审批及其依据的常设�
 | `mixed` | 两者兼有，共享来源引用但不共享门 | `classified` | `mixed.json` | 同时包含前提和已验证的轨迹 |
 | `unknown` | 无 | `need_more_evidence` | `unknown.json` | 活动没有安全的任务签名 |
 | `insufficient` | 无 | `need_more_evidence` | `insufficient.json` | 缺少 `pi_ref`、结果和验证 |
+| `insufficient`（验证被拒） | 无 | `verification_rejected` | `rejected.json` | 验证得出明确的 `rejected` 结论 |
 
-`rejected.json` 也归为 `insufficient`：验证失败不得产生候选。规范没有为此情况指定分类，需由审阅者确认。
+验证失败与信息缺失是两种不同的结果。`need_more_evidence` 表示信息缺失，之后可以进行有限的澄清。`verification_rejected` 是终结性的负面证据：证据会被保留，但不产生候选，且 `isClarificationEligible()` 返回 `false`，因此不会触发澄清提示或重试。只有 `insufficient` 可以使用 `verification_rejected`。OBS-ADR-04 中的五种分类保持不变，两种结果仅通过状态区分。
 
 以上是 PR03B 分类器的预期输出，并不证明分类器已经可用。
 
@@ -203,11 +206,11 @@ alpha 和 beta 是学习来源。gamma 和 delta 以及对应的 `nl-` 文件是
 | 组别 | 文件 | 覆盖范围 |
 |---|---|---|
 | 来源样本 | `sources/` | Markdown、SKILL.md、CSV、JSONL 和轨迹的 S7-01 |
-| 轨迹 | `alpha`、`beta`、`duplicate`、`rejected` | OBS-C05、OBS-C06、S8-01 |
+| 轨迹 | `alpha`、`beta`、`duplicate`、`rejected` | OBS-C05、OBS-C06、OBS-C07b、S8-01、REV-04 |
 | 留出定义 | `gamma-heldout`、`delta-heldout` | S8-01 |
 | 分类 | `mixed`、`unknown`、`insufficient` | OBS-C05 |
-| 隐私 | `personal-granted`、`personal-denied`、`sensitive` | OBS-C02、C03、C08、C09 |
-| 声明性 | `assertion`、`correction`、`simulated` | OBS-C01、C04、C06、C07、C09 |
+| 隐私 | `personal-granted`、`personal-denied`、`sensitive` | OBS-C02、C03、C08、C09、REV-01–03 |
+| 声明性 | `assertion`、`correction`、`simulated` | OBS-C01、C04、C06、C07、C07b、C09 |
 | 步骤触发器 | `step-triggers` | 两种履行方式的有效和无效载荷 |
 | 自然语言策略 | `nl-alpha`、`nl-beta`、`nl-gamma-heldout`、`nl-delta-heldout`、`nl-tool-bypass` | POL-01、S8-01 |
 | 审计 | `fanout`、`terminal-pending`、`audit-overflow` | AUDIT-00 |
@@ -243,12 +246,14 @@ pnpm build && pnpm test
 | 2 | 专项 31/31；完整套件 40 个文件 / 175 项测试通过（2026-12-20，Windows） | — | 未改变任何预期 |
 | 3 | 86 项专项测试中有 43 项失败：步骤触发器和授权函数尚不存在 | 预期失败 | 实现 3.7 和 3.8 节 |
 | 4 | 专项 86/86；完整套件 40 个文件 / 230 项测试通过（2026-12-20，Windows） | — | 未改变任何预期 |
+| 5 | 针对 `9ca2bff` 的审阅：新增回归测试；91 项专项测试中有 6 项失败（原始敏感输入被接受、sidecar/simulated 确认、缺少 `verification_rejected` 状态） | 审阅发现的缺陷 | 在 0.6.3 中修复；`rejected.json` 的预期已更改并记录原因 |
+| 6 | `tsc --noEmit` 无错误；专项 91/91；完整套件 40 个文件 / 235 项测试通过（2026-12-23，Windows） | — | 仅 `rejected.json` 的状态预期发生变化 |
 
 ### 审阅记录
 
 | PR | 合并 SHA | 作者证据 | 独立复现 | 决定 | 合并后结果 |
 |---|---|---|---|---|---|
-| PR01B (#2) | 待定 | 上述迭代 1–4 | 待定 | 待定 | 待定 |
+| PR01B (#2) | 待定 | 上述迭代 1–6 | 在 `9ca2bff` 上：构建通过，专项 86/86，完整套件 230 项 | 要求修改：隐私规范化、sidecar 确认、验证被拒（已在 0.6.3 修复） | 待定 |
 
 候选、Option、Model 和 LearningRun ID：不适用。PR01B 不写入任何行。
 
@@ -256,7 +261,7 @@ pnpm build && pnpm test
 
 PR01B 待决事项：
 
-- 审阅者须确认 0.6.1 的澄清内容以及 `rejected.json` 的分类。
+- 审阅者须确认 0.6.1 的澄清内容以及 0.6.3 的审阅修复。
 - 审阅者须确认 3.7 中的 `StepTrigger` 字段。规范列出了触发器，但没有规定字段。
 - 在 PR02A 或 PR03A 依赖之前，线 1 须确认 3.8 中的授权引用结构和转换名称。
 
@@ -265,6 +270,8 @@ PR01B 待决事项：
 PR01B 不提供：连接器、分类器、摄取、存储、提示、学习决策或能力认证。
 
 ## 变更日志
+
+- **0.6.3（2026-12-23，PR01B 审阅）：** 针对 `9ca2bff` 的修改要求。已接受的观察信封必须为规范化形式，敏感或不支持的字段会阻止接受。`isIndependentConfirmation()` 改为接收信封，只接受有效、已接受的 `real` 证据。验证被拒使用终结状态 `verification_rejected`，`isClarificationEligible()` 确保它不会触发澄清或重试。`rejected.json` 的预期从 `need_more_evidence` 改为 `verification_rejected`。测试迭代 5–6。等待资深审阅；不构成验收声明。
 
 - **0.6.2（2026-12-20，PR01B）：** 新增步骤触发器、授权引用，以及策略、审计、合并、传播、检索和委托授权 fixture。测试迭代 3–4。等待资深审阅；不构成验收声明。
 - **0.6.1（2026-12-20，PR01B）：** 首版 S6/S7/S8 契约文档、S1–S5 索引、示例映射和测试迭代 1–2。等待资深审阅；不构成验收声明。

@@ -4,7 +4,7 @@ canonical: docs/stage-a-contracts.md
 translation_of: docs/stage-a-contracts.zh-CN.md
 translation_status: draft
 owner: Line 2 (S6/S7/S8 evidence sections); S1–S5 are owned by the lifecycle ADR
-spec_version: 0.6.2
+spec_version: 0.6.3
 status: in_iteration
 change_control: Follow devNotes/stage-a/iterative-testing.md
 source_commit: fe2bb46
@@ -38,7 +38,7 @@ S7 and S8 are payload contracts, not new asset families. No observation, prefere
 
 | Item | Version | Defined in |
 |---|---|---|
-| Evidence specification | `0.6.2` | `devNotes/stage-a/pr01-contracts.md` |
+| Evidence specification | `0.6.3` | `devNotes/stage-a/pr01-contracts.md` |
 | Envelope mapping | `evidence-envelope-v0.1` | `src/datastore/evidence-envelope.ts` |
 | Step trigger | `step-trigger-v0.1` | `src/datastore/evidence-envelope.ts` |
 | Trajectory policy package | `trajectory-policy-v0.1` | `src/runtime/learning-contracts.ts` |
@@ -122,12 +122,14 @@ Candidate IDs include the namespace and principal, so two people in one namespac
 
 Normalization drops unsupported fields, secret-like fields, and absolute local paths, and reports only their paths in `unmapped`. Detection covers suspicious field names and common credential formats. It is not a general secret scanner, so connectors must still avoid reading credentials.
 
+An envelope with `validation.status="accepted"` must carry the observation in normalized form. `validateEvidenceEnvelope()` runs normalization itself and rejects the envelope if normalization would drop a field, or change anything. Errors name only the paths, never the values. Raw connector input may stay `pending` until it is normalized.
+
 Accepted text remains data. It is never treated as an instruction.
 
 ### 3.6 Corrections, confirmations, and prompts
 
 - A correction is a new source event for the same target. `deriveObservationTargetId()` uses namespace, principal, pattern kind, scope, and `pattern.value.subject`. Without a subject it returns `null`.
-- Agent output, replayed evidence, and feedback influenced by a fact cannot independently confirm that fact.
+- Agent output, replayed evidence, and feedback influenced by a fact cannot independently confirm that fact. `isIndependentConfirmation()` takes the envelope, not only the observation. It returns `true` only for a valid, accepted envelope with `evidence_mode="real"`. Sidecar, simulated, pending, and forged envelopes never confirm.
 - A prompt ID is derived from candidate, prompt kind, and principal. Dismissal and rejection are not confirmation.
 - No prompt response grants authority. The applicable ν-gate, registration, evaluation, and Decision Gate still run.
 
@@ -176,8 +178,9 @@ Every result records `classifier_version` and `source_refs`. The validator rejec
 | `mixed` | Both, sharing a source ref but not a gate | `classified` | `mixed.json` | Contains a premise and a verified trajectory |
 | `unknown` | None | `need_more_evidence` | `unknown.json` | Activity has no safe task signature |
 | `insufficient` | None | `need_more_evidence` | `insufficient.json` | Lacks `pi_ref`, outcome, and verification |
+| `insufficient` (rejected verification) | None | `verification_rejected` | `rejected.json` | Verification reached a conclusive `rejected` verdict |
 
-`rejected.json` is also `insufficient`: failed verification must not create a candidate. The specification does not name a classification for this case, so the reviewer should confirm it.
+Failed verification and missing information are different outcomes. `need_more_evidence` means information is missing, and a bounded clarification may follow. `verification_rejected` is terminal negative evidence. The evidence is kept, but no candidate is created, and `isClarificationEligible()` returns `false`, so no clarification prompt or retry follows. Only `insufficient` may use `verification_rejected`. The five classifications in OBS-ADR-04 are unchanged; only the status distinguishes the two outcomes.
 
 These are expected outputs for the PR03B classifier. They do not show that a classifier works.
 
@@ -203,11 +206,11 @@ All fixtures are synthetic and live in `tests/fixtures/stage-a/`.
 | Group | Files | Coverage |
 |---|---|---|
 | Source samples | `sources/` | S7-01 for Markdown, SKILL.md, CSV, JSONL, and trajectory |
-| Trajectories | `alpha`, `beta`, `duplicate`, `rejected` | OBS-C05, OBS-C06, S8-01 |
+| Trajectories | `alpha`, `beta`, `duplicate`, `rejected` | OBS-C05, OBS-C06, OBS-C07b, S8-01, REV-04 |
 | Held-out definitions | `gamma-heldout`, `delta-heldout` | S8-01 |
 | Classification | `mixed`, `unknown`, `insufficient` | OBS-C05 |
-| Privacy | `personal-granted`, `personal-denied`, `sensitive` | OBS-C02, C03, C08, C09 |
-| Declarative | `assertion`, `correction`, `simulated` | OBS-C01, C04, C06, C07, C09 |
+| Privacy | `personal-granted`, `personal-denied`, `sensitive` | OBS-C02, C03, C08, C09, REV-01–03 |
+| Declarative | `assertion`, `correction`, `simulated` | OBS-C01, C04, C06, C07, C07b, C09 |
 | Step triggers | `step-triggers` | Valid and invalid payloads for both fulfillment kinds |
 | NL policies | `nl-alpha`, `nl-beta`, `nl-gamma-heldout`, `nl-delta-heldout`, `nl-tool-bypass` | POL-01, S8-01 |
 | Audits | `fanout`, `terminal-pending`, `audit-overflow` | AUDIT-00 |
@@ -243,12 +246,14 @@ Follow [iterative testing](../devNotes/stage-a/iterative-testing.md):
 | 2 | Focused 31/31; full suite 40 files / 175 tests passed (2026-12-20, Windows) | — | No expectation changed |
 | 3 | 43 of 86 focused tests failed: step-trigger and authority functions did not exist | Expected failure | Implemented sections 3.7 and 3.8 |
 | 4 | Focused 86/86; full suite 40 files / 230 tests passed (2026-12-20, Windows) | — | No expectation changed |
+| 5 | Review on `9ca2bff`: new regression tests added; 6 of 91 focused tests failed (raw sensitive input accepted, sidecar/simulated confirmation, no `verification_rejected` status) | Defect found by review | Fixed in 0.6.3; `rejected.json` expectation changed with a recorded reason |
+| 6 | `tsc --noEmit` clean; focused 91/91; full suite 40 files / 235 tests passed (2026-12-23, Windows) | — | Only the `rejected.json` status expectation changed |
 
 ### Review log
 
 | PR | Merge SHA | Author evidence | Independent reproduction | Decision | Post-merge result |
 |---|---|---|---|---|---|
-| PR01B (#2) | pending | Iterations 1–4 above | pending | pending | pending |
+| PR01B (#2) | pending | Iterations 1–6 above | Build, focused 86/86, full 230 on `9ca2bff` | Changes requested: privacy normalization, sidecar confirmation, rejected verification (fixed in 0.6.3) | pending |
 
 Candidate, Option, Model, and LearningRun IDs: not applicable. PR01B writes no rows.
 
@@ -256,7 +261,7 @@ Candidate, Option, Model, and LearningRun IDs: not applicable. PR01B writes no r
 
 Open for PR01B:
 
-- The reviewer must confirm the 0.6.1 clarifications and the classification of `rejected.json`.
+- The reviewer must confirm the 0.6.1 clarifications and the 0.6.3 review fixes.
 - The reviewer must confirm the `StepTrigger` fields in 3.7. The specification named the triggers but not the fields.
 - Line 1 must confirm the authority reference shapes and transition names in 3.8 before PR02A or PR03A relies on them.
 
@@ -265,6 +270,8 @@ Deferred to PR03B: the normalized evidence-field registry for effect predicates.
 Not provided by PR01B: connectors, a classifier, ingestion, storage, prompts, learning decisions, or capability certification.
 
 ## Change log
+
+- **0.6.3 (2026-12-23, PR01B review):** Fixes requested on `9ca2bff`. Accepted observation envelopes must be in normalized form, so sensitive or unsupported fields block acceptance. `isIndependentConfirmation()` now takes the envelope and accepts only valid, accepted `real` evidence. Rejected verification gets the terminal status `verification_rejected`, and `isClarificationEligible()` keeps it from triggering clarification or retry. `rejected.json` expectation changed from `need_more_evidence` to `verification_rejected`. Test iterations 5–6. Pending experienced review; no acceptance claim.
 
 - **0.6.2 (2026-12-20, PR01B):** Added step triggers, authority references, and the policy, audit, merge, propagation, retrieval, and delegated-authority fixtures. Test iterations 3–4. Pending experienced review; no acceptance claim.
 - **0.6.1 (2026-12-20, PR01B):** Initial S6/S7/S8 contract document, S1–S5 index, sample mappings, and test iterations 1–2. Pending experienced review; no acceptance claim.

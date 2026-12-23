@@ -1,6 +1,6 @@
 {
   "fixture_id": "rejected",
-  "description": "Synthetic. Verification rejected; cannot become a candidate.",
+  "description": "Synthetic. Verification rejected; persisted as negative evidence, cannot become a candidate, and is not a clarification or retry request.",
   "input": {
     "source_kind": "trajectory",
     "source_ref": "trajectory://fixture/rejected",
@@ -76,7 +76,7 @@
     "classification": {
       "classification": "insufficient",
       "classifier_version": "observation-classifier-contract-v0.1",
-      "status": "need_more_evidence",
+      "status": "verification_rejected",
       "source_refs": [
         "trajectory://fixture/rejected"
       ],
