@@ -4,7 +4,7 @@ canonical: docs/stage-a-contracts.md
 translation_of: docs/stage-a-contracts.zh-CN.md
 translation_status: draft
 owner: Line 2 (S6/S7/S8 evidence sections); S1–S5 are owned by the lifecycle ADR
-spec_version: 0.6.3
+spec_version: 0.6.4
 status: in_iteration
 change_control: Follow devNotes/stage-a/iterative-testing.md
 source_commit: fe2bb46
@@ -38,7 +38,7 @@ S7 and S8 are payload contracts, not new asset families. No observation, prefere
 
 | Item | Version | Defined in |
 |---|---|---|
-| Evidence specification | `0.6.3` | `devNotes/stage-a/pr01-contracts.md` |
+| Evidence specification | `0.6.4` | `devNotes/stage-a/pr01-contracts.md` |
 | Envelope mapping | `evidence-envelope-v0.1` | `src/datastore/evidence-envelope.ts` |
 | Step trigger | `step-trigger-v0.1` | `src/datastore/evidence-envelope.ts` |
 | Trajectory policy package | `trajectory-policy-v0.1` | `src/runtime/learning-contracts.ts` |
@@ -248,12 +248,14 @@ Follow [iterative testing](../devNotes/stage-a/iterative-testing.md):
 | 4 | Focused 86/86; full suite 40 files / 230 tests passed (2026-12-20, Windows) | — | No expectation changed |
 | 5 | Review on `9ca2bff`: new regression tests added; 6 of 91 focused tests failed (raw sensitive input accepted, sidecar/simulated confirmation, no `verification_rejected` status) | Defect found by review | Fixed in 0.6.3; `rejected.json` expectation changed with a recorded reason |
 | 6 | `tsc --noEmit` clean; focused 91/91; full suite 40 files / 235 tests passed (2026-12-23, Windows) | — | Only the `rejected.json` status expectation changed |
+| 7 | Follow-up review of `fcce671`: REV-05–07 added; 3 of 94 focused tests failed (sensitive `source_event_id`/`principal_id`/`influenced_by_fact_ids` accepted, omitting `observation_kind` skipped the observation check, other accepted payload shapes not scanned) | Defect found by review | Fixed in 0.6.4 |
+| 8 | `tsc --noEmit` clean; focused 94/94; full suite 40 files / 238 tests passed (2026-12-23, Windows, Node 24.11.1) | — | No existing expectation changed |
 
 ### Review log
 
 | PR | Merge SHA | Author evidence | Independent reproduction | Decision | Post-merge result |
 |---|---|---|---|---|---|
-| PR01B (#2) | pending | Iterations 1–6 above | Build, focused 86/86, full 230 on `9ca2bff` | Changes requested: privacy normalization, sidecar confirmation, rejected verification (fixed in 0.6.3) | pending |
+| PR01B (#2) | pending | Iterations 1–8 above | Build, focused 86/86, full 230 on `9ca2bff` | Changes requested: privacy normalization, sidecar confirmation, rejected verification (fixed in 0.6.3; follow-up gaps fixed in 0.6.4) | pending |
 
 Candidate, Option, Model, and LearningRun IDs: not applicable. PR01B writes no rows.
 
@@ -261,7 +263,7 @@ Candidate, Option, Model, and LearningRun IDs: not applicable. PR01B writes no r
 
 Open for PR01B:
 
-- The reviewer must confirm the 0.6.1 clarifications and the 0.6.3 review fixes.
+- The reviewer must confirm the 0.6.1 clarifications and the 0.6.3 and 0.6.4 review fixes.
 - The reviewer must confirm the `StepTrigger` fields in 3.7. The specification named the triggers but not the fields.
 - Line 1 must confirm the authority reference shapes and transition names in 3.8 before PR02A or PR03A relies on them.
 
@@ -270,6 +272,8 @@ Deferred to PR03B: the normalized evidence-field registry for effect predicates.
 Not provided by PR01B: connectors, a classifier, ingestion, storage, prompts, learning decisions, or capability certification.
 
 ## Change log
+
+- **0.6.4 (2026-12-23, PR01B follow-up review):** Closes the remaining bypasses of the 0.6.3 acceptance check. Any accepted payload that carries an observation field is checked as an observation, even without `observation_kind`. `source_event_id`, `principal_id` and `influenced_by_fact_ids` must not contain a secret or absolute local path. Every accepted payload, whatever its shape, is rejected if a sensitive key, secret or absolute local path appears anywhere in it; errors report paths only. Findings 2 and 3 of the review were already fixed in 0.6.3 (OBS-C07b, REV-04). Test iterations 7–8. Pending experienced review; no acceptance claim.
 
 - **0.6.3 (2026-12-23, PR01B review):** Fixes requested on `9ca2bff`. Accepted observation envelopes must be in normalized form, so sensitive or unsupported fields block acceptance. `isIndependentConfirmation()` now takes the envelope and accepts only valid, accepted `real` evidence. Rejected verification gets the terminal status `verification_rejected`, and `isClarificationEligible()` keeps it from triggering clarification or retry. `rejected.json` expectation changed from `need_more_evidence` to `verification_rejected`. Test iterations 5–6. Pending experienced review; no acceptance claim.
 

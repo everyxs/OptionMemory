@@ -4,7 +4,7 @@ canonical: docs/stage-a-contracts.md
 translation_of: docs/stage-a-contracts.md
 translation_status: draft
 owner: 线 2（S6/S7/S8 证据章节）；S1–S5 由生命周期 ADR 负责
-spec_version: 0.6.3
+spec_version: 0.6.4
 status: in_iteration
 change_control: 遵循 devNotes/stage-a/iterative-testing.md
 source_commit: fe2bb46
@@ -38,7 +38,7 @@ S7 和 S8 是载荷契约，不是新的资产类别。不新增观察、偏好�
 
 | 项目 | 版本 | 定义位置 |
 |---|---|---|
-| 证据规范 | `0.6.3` | `devNotes/stage-a/pr01-contracts.md` |
+| 证据规范 | `0.6.4` | `devNotes/stage-a/pr01-contracts.md` |
 | 信封映射 | `evidence-envelope-v0.1` | `src/datastore/evidence-envelope.ts` |
 | 步骤触发器 | `step-trigger-v0.1` | `src/datastore/evidence-envelope.ts` |
 | 轨迹策略包 | `trajectory-policy-v0.1` | `src/runtime/learning-contracts.ts` |
@@ -248,12 +248,14 @@ pnpm build && pnpm test
 | 4 | 专项 86/86；完整套件 40 个文件 / 230 项测试通过（2026-12-20，Windows） | — | 未改变任何预期 |
 | 5 | 针对 `9ca2bff` 的审阅：新增回归测试；91 项专项测试中有 6 项失败（原始敏感输入被接受、sidecar/simulated 确认、缺少 `verification_rejected` 状态） | 审阅发现的缺陷 | 在 0.6.3 中修复；`rejected.json` 的预期已更改并记录原因 |
 | 6 | `tsc --noEmit` 无错误；专项 91/91；完整套件 40 个文件 / 235 项测试通过（2026-12-23，Windows） | — | 仅 `rejected.json` 的状态预期发生变化 |
+| 7 | 针对 `fcce671` 的后续审阅：新增 REV-05–07；94 项专项测试中有 3 项失败（敏感的 `source_event_id`/`principal_id`/`influenced_by_fact_ids` 被接受；缺少 `observation_kind` 时跳过观察检查；其他形态的已接受载荷未被扫描） | 审阅发现的缺陷 | 在 0.6.4 中修复 |
+| 8 | `tsc --noEmit` 无错误；专项 94/94；完整套件 40 个文件 / 238 项测试通过（2026-12-23，Windows，Node 24.11.1） | — | 未更改任何现有预期 |
 
 ### 审阅记录
 
 | PR | 合并 SHA | 作者证据 | 独立复现 | 决定 | 合并后结果 |
 |---|---|---|---|---|---|
-| PR01B (#2) | 待定 | 上述迭代 1–6 | 在 `9ca2bff` 上：构建通过，专项 86/86，完整套件 230 项 | 要求修改：隐私规范化、sidecar 确认、验证被拒（已在 0.6.3 修复） | 待定 |
+| PR01B (#2) | 待定 | 上述迭代 1–8 | 在 `9ca2bff` 上：构建通过，专项 86/86，完整套件 230 项 | 要求修改：隐私规范化、sidecar 确认、验证被拒（已在 0.6.3 修复；后续缺口已在 0.6.4 修复） | 待定 |
 
 候选、Option、Model 和 LearningRun ID：不适用。PR01B 不写入任何行。
 
@@ -261,7 +263,7 @@ pnpm build && pnpm test
 
 PR01B 待决事项：
 
-- 审阅者须确认 0.6.1 的澄清内容以及 0.6.3 的审阅修复。
+- 审阅者须确认 0.6.1 的澄清内容以及 0.6.3 和 0.6.4 的审阅修复。
 - 审阅者须确认 3.7 中的 `StepTrigger` 字段。规范列出了触发器，但没有规定字段。
 - 在 PR02A 或 PR03A 依赖之前，线 1 须确认 3.8 中的授权引用结构和转换名称。
 
@@ -270,6 +272,8 @@ PR01B 待决事项：
 PR01B 不提供：连接器、分类器、摄取、存储、提示、学习决策或能力认证。
 
 ## 变更日志
+
+- **0.6.4（2026-12-23，PR01B 后续审阅）：** 补上 0.6.3 接受检查中剩余的绕过途径。任何带有观察字段的已接受载荷都按观察检查，即使缺少 `observation_kind`。`source_event_id`、`principal_id` 和 `influenced_by_fact_ids` 不得包含机密或本地绝对路径。所有已接受的载荷，无论形态如何，只要任何位置出现敏感字段名、机密或本地绝对路径，就会被拒绝；错误信息只列出路径。审阅的第 2、3 项已在 0.6.3 中修复（OBS-C07b、REV-04）。测试迭代 7–8。等待资深审阅；不构成验收声明。
 
 - **0.6.3（2026-12-23，PR01B 审阅）：** 针对 `9ca2bff` 的修改要求。已接受的观察信封必须为规范化形式，敏感或不支持的字段会阻止接受。`isIndependentConfirmation()` 改为接收信封，只接受有效、已接受的 `real` 证据。验证被拒使用终结状态 `verification_rejected`，`isClarificationEligible()` 确保它不会触发澄清或重试。`rejected.json` 的预期从 `need_more_evidence` 改为 `verification_rejected`。测试迭代 5–6。等待资深审阅；不构成验收声明。
 
