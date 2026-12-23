@@ -716,6 +716,43 @@ describe("Stage A review fixes: accepted payload boundary and rejected verificat
       .toBe(true);
   });
 
+  it("REV-05: sensitive provenance fields block acceptance and normalization", () => {
+    const base = normalizeObservationPattern(raw()).observation!;
+    for (const payload of [
+      { ...base, source_event_id: "Bearer FAKE-VALUE-NOT-REAL" },
+      { ...base, influenced_by_fact_ids: ["fact_ok", "/home/example/fake.log"] },
+      { ...base, personal: true, consent: "granted", principal_id: "sk-FAKEFAKEFAKEFAKE" },
+    ]) {
+      const result = validateEvidenceEnvelope(acceptedRaw(payload));
+      expect(result.ok, JSON.stringify(payload)).toBe(false);
+      for (const leaked of ["FAKE-VALUE", "/home/example", "sk-FAKE"]) expect(result.errors.join()).not.toContain(leaked);
+      expect(normalizeObservationPattern(payload).observation).toBeNull();
+    }
+  });
+
+  it("REV-06: omitting observation_kind does not route raw input around the observation check", () => {
+    const { observation_kind: _kind, ...withoutKind } = raw();
+    const result = validateEvidenceEnvelope(acceptedRaw(withoutKind));
+    expect(result.ok).toBe(false);
+    expect(result.errors.join("\n")).toContain("notes");
+    expect(result.errors.join("\n")).not.toContain("FAKE-KEY");
+  });
+
+  it("REV-07: any accepted payload shape rejects secrets, local paths and sensitive keys", () => {
+    for (const payload of [
+      "Bearer FAKE-VALUE-NOT-REAL",
+      { content: "see /home/example/fake.log" },
+      { content: "ok", nested: [{ api_key: "FAKE-KEY-NOT-REAL" }] },
+    ]) {
+      const result = validateEvidenceEnvelope(acceptedRaw(payload));
+      expect(result.ok, JSON.stringify(payload)).toBe(false);
+      expect(result.errors.join()).not.toMatch(/FAKE-|\/home\/example/);
+      expect(validateEvidenceEnvelope({ ...acceptedRaw(payload), validation: { status: "pending", reasons: [] } }).ok)
+        .toBe(true);
+    }
+    expect(validateEvidenceEnvelope(acceptedRaw({ content: "plain note" }))).toEqual({ ok: true, errors: [] });
+  });
+
   it("REV-04: rejected verification is a terminal negative outcome, not a request for more evidence", () => {
     const rejected = readJson("rejected").expected.classification;
     const insufficient = readJson("insufficient").expected.classification;

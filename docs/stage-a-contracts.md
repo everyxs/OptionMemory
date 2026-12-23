@@ -122,7 +122,7 @@ Candidate IDs include the namespace and principal, so two people in one namespac
 
 Normalization drops unsupported fields, secret-like fields, and absolute local paths, and reports only their paths in `unmapped`. Detection covers suspicious field names and common credential formats. It is not a general secret scanner, so connectors must still avoid reading credentials.
 
-An envelope with `validation.status="accepted"` must carry the observation in normalized form. `validateEvidenceEnvelope()` runs normalization itself and rejects the envelope if normalization would drop a field, or change anything. Errors name only the paths, never the values. Raw connector input may stay `pending` until it is normalized.
+An envelope with `validation.status="accepted"` must carry the observation in normalized form. `validateEvidenceEnvelope()` runs normalization itself and rejects the envelope if normalization would drop a field, or change anything. Errors name only the paths, never the values. Raw connector input may stay `pending` until it is normalized. Any payload that carries an observation field is checked as an observation, even if `observation_kind` is missing. `source_event_id`, `principal_id` and `influenced_by_fact_ids` must not contain a secret or an absolute local path. Every accepted payload, whatever its shape, is also scanned. It is rejected if a sensitive key, secret or absolute local path appears anywhere in it.
 
 Accepted text remains data. It is never treated as an instruction.
 

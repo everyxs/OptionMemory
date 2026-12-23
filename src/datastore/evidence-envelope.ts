@@ -268,7 +268,16 @@ export function validateEvidenceEnvelope(value: unknown): ContractValidationResu
     || !isStringArray(validation.reasons)
   ) {
     errors.push("validation requires a known status and string reasons");
-  } else if (validation.status === "accepted" && isRecord(value.payload) && "observation_kind" in value.payload) {
+  } else if (validation.status === "accepted" && isRecord(value.payload) && "trigger_version" in value.payload) {
+    const trigger = validateStepTrigger(value.payload);
+    if (!trigger.ok) errors.push(`step trigger cannot be accepted: ${trigger.errors.join(", ")}`);
+  } else if (
+    validation.status === "accepted"
+    && isRecord(value.payload)
+    && OBSERVATION_FIELDS.some((field) => field in (value.payload as Record<string, unknown>))
+  ) {
+    // Any observation-shaped payload is treated as an observation, so omitting
+    // observation_kind cannot route around the normalization check.
     // Acceptance requires the normalized form: raw input must go through
     // normalizeObservationPattern() first. Only paths are reported, never values.
     const normalized = normalizeObservationPattern(value.payload);
@@ -279,9 +288,14 @@ export function validateEvidenceEnvelope(value: unknown): ContractValidationResu
     }
     const { persist, reasons } = evaluateObservationPersistence(value.payload);
     if (!persist) errors.push(`observation cannot be accepted: ${reasons.join(", ")}`);
-  } else if (validation.status === "accepted" && isRecord(value.payload) && "trigger_version" in value.payload) {
-    const trigger = validateStepTrigger(value.payload);
-    if (!trigger.ok) errors.push(`step trigger cannot be accepted: ${trigger.errors.join(", ")}`);
+  }
+  if (isRecord(validation) && validation.status === "accepted") {
+    // Backstop for every accepted payload shape: no secret, absolute local path,
+    // or sensitive key may remain anywhere in it. Only paths are reported.
+    const sensitive = findSensitivePaths(value.payload, "payload");
+    if (sensitive.length > 0) {
+      errors.push(`payload cannot be accepted with sensitive fields: ${sensitive.join(", ")}`);
+    }
   }
 
   if (errors.length === 0) {
@@ -318,7 +332,12 @@ export function validateObservationPattern(value: unknown): ContractValidationRe
   if (!isOneOf(OBSERVATION_ACTORS, value.actor)) errors.push("invalid actor");
   if (!isOneOf(CONSENT_STATES, value.consent)) errors.push("invalid consent");
   if (!isNonEmptyString(value.source_event_id)) errors.push("source_event_id is required");
+  else if (isSensitiveString(value.source_event_id)) errors.push("source_event_id must not contain sensitive text");
   if (!isStringArray(value.influenced_by_fact_ids)) errors.push("influenced_by_fact_ids must be a string array");
+  else if (value.influenced_by_fact_ids.some(isSensitiveString)) {
+    errors.push("influenced_by_fact_ids must not contain sensitive text");
+  }
+  if (isSensitiveString(value.principal_id)) errors.push("principal_id must not contain sensitive text");
   if (typeof value.personal !== "boolean") {
     errors.push("personal must be a boolean");
   } else if (value.personal) {
@@ -361,6 +380,14 @@ function excludeSensitive(value: unknown, path: string, unmapped: string[]): unk
     return clean;
   }
   return value;
+}
+
+/** Paths of sensitive keys and values anywhere in a value; never the values. */
+function findSensitivePaths(value: unknown, path: string): string[] {
+  if (isSensitiveString(value)) return [path];
+  const found: string[] = [];
+  excludeSensitive(value, path, found);
+  return found;
 }
 
 const OBSERVATION_FIELDS = [
