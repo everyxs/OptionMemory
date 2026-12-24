@@ -79,7 +79,7 @@ Hardness-specific settlement remains intact and unaltered for existing Phase 4 w
 
 - **S2 (PR02A/B):** `listActiveCapabilityMetadata()` and `listCapabilityHistory(optionId?)` are read-only projections. They return settled/released or historical metadata with evidence references, never implementation bodies or execution entitlement. `bridge_recall(include_procedural=true)` performs a live join without a materialized asset-state shadow.
 - **S3 (this ADR; guard fixtures in PR02A/B):** Calibration belongs only to Model fields, execution flow only to `option_event/outcome`, and declarative residue is limited to an archival index or a genuinely cross-domain by-product carrying an `evidence_ref`. No outcome or calibration is copied into ordinary facts.
-- **S4 (PR03A/B):** The execution result distinguishes `success`, `failure`, `denied`, `cancelled`, and `reconcile_required` while preserving existing STOMP `success/failure/blocked` rows and stable reasons. `projection_loaded` is never an execution outcome. Native code and controlled NL fulfillment both require an authorized execute decision and produce no direct NL-to-tool action.
+- **S4 (PR03A/B):** The execution result distinguishes `success`, `failure`, `denied`, `cancelled`, and `reconcile_required` while preserving existing STOMP `success/failure/blocked` rows and stable reasons. `projection_loaded` is never an execution outcome. Composite flow execution additionally uses internal `waiting_children` state, which is not a conclusive outcome and never proves success; the root outcome is written only after required child runs complete. Native code, controlled NL fulfillment, and implementation-backed flow fulfillment all require an authorized execute decision and produce no direct NL-to-tool action.
 - **S5 (design here; implementation in Stage B):** The event-chain read projection links `subtask_event -> plan_run -> planner_event/decision -> option_event -> observations/outcome -> model_event`, with J/revision lineage, `memory_uri`, host/run/external IDs, and evidence modes. It is a read model for later `memory_why`/export, not a new event or relation family.
 
 ### 3.3 State Ownership
@@ -265,6 +265,39 @@ Resolved **OBS-ADR-01 through OBS-ADR-08** decisions (incorporating concrete tra
 
 ---
 
+## 9A. Simplified Composite Option Flow and Runtime Evidence (Spec 0.7.0)
+
+**Decision:** Composite execution reuses the existing `subtask + Option + Model` candidate and OptionExecutor/Planner/Scheduler boundaries. It does not add a Chain asset, a Planner candidate component, a `FlowInterpreterPlanner`, a `FixedFlowPlanner`, a second Option executor, or a new relation. Schema 14 retains its existing columns and candidate kinds.
+
+### 9A.1 Option-owned reusable flow
+
+- A reusable fixed flow is an immutable implementation package referenced by a `concrete_option` candidate through `package_ref` and committed by `package_hash`. Its public fulfillment remains `implementation`; no third fulfillment kind is introduced.
+- The package contains complete child `subtask + Option + Model` bundle references and exact versions, ordered steps, a bounded conditional branch, schema-checked argument bindings, declared effects/budgets, and fixed failure exits. General DAGs, unbounded recursion, and arbitrary Planner generation remain outside Stage A.
+- The flow is the Option's procedure. A dynamic Planner may create a run-specific plan through existing decisions, but only a reviewed, independently evaluated reusable flow becomes an Option package. Planner instructions never become a second store for task-specific flows.
+- Material flow, child bundle, implementation, or Model changes require a new Option version or scoped reevaluation. A dynamic Planner change is a new evaluation environment and does not automatically create an Option version.
+
+### 9A.2 OptionExecutor and nested STOMP execution
+
+- OptionExecutor is the only owner of Option implementation semantics, including flow interpretation. It dispatches child executions through the existing Planner/outbox contract rather than recursively invoking child implementations outside that contract.
+- Every child execution instantiates a complete STOMP chain with its own subtask, Option, Model, mandate, Planner decision, and Option/Model events. A child run may use an independent Planner binding at runtime; that binding is execution evidence, not a candidate component.
+- Composite execution follows `waiting_children → resume → complete`. The root Option MUST NOT record a conclusive success outcome before all required child runs complete. Legitimate waiting is distinguishable from a crashed execution missing its outcome; restart and replay reuse deterministic parent/child identities and never duplicate side effects.
+- Fixed failure branches defined by the Option package execute deterministically. Unscripted recovery returns to the task Planner. Every downstream action still requires its own authorized `planner_decision.execute` and Decision Gate.
+
+### 9A.3 Scheduler and dynamic Planner boundaries
+
+- Scheduler is shared runtime infrastructure outside the learned bundle. It provides inbox/outbox persistence, leases, timers, decision dispatch, outcome feedback, and generic resume triggers. It does not parse flow packages, select tools, choose recovery policy, determine success, or enter the Option package hash.
+- The dynamic task Planner remains a control-plane service outside the learned bundle. Execution evidence records Planner ID, instructions/inference versions, actual host/model information, context/options hashes, decisions, and outcomes without hidden chain-of-thought. These records support audit and drift evaluation without requiring deterministic LLM replay.
+- Normalized execution errors include at least `invalid_arguments`, `tool_unavailable`, and `permission_denied`. Retry counts derive from persisted Planner/Option event history. Argument correction is bounded, tool replacement selects another authorized complete child bundle, and permission denial never retries automatically.
+
+### 9A.4 Evidence and evaluation
+
+- S7/S8 mappings preserve Option flow hashes, complete child bundle/version references, parent/child STOMP runs, normalized errors, parameter mappings, branches, retries, and Planner decision/version evidence. Missing bindings remain `unknown`/`null`.
+- Parent and child Models produce independent verdicts. Child success never independently confirms the parent composition; the parent requires its own expected-effect evaluation on disjoint native episodes with source exclusion and verdict uniqueness.
+- Internal lineage required for flow recovery and S8 evaluation is not activation of the public S5 `memory_why`/decision-chain export, which remains Stage B.
+- PR03A (#5) owns runtime/ADR implementation, PR03B (#6) owns S7 mappings, PR04A (#7) owns flow-candidate synthesis, PR04B (#8) owns S8 evidence, and PR05A/B (#9/#10) jointly prove W15 acceptance. PR02A/B (#3/#4) retain their existing scope. PR05C (#21) owns W16 final revalidation.
+
+---
+
 ## 10. Lifecycle Atomicity, Recovery, and Rollback
 
 **Decision:** Registration and lifecycle operations use deterministic IDs, existing ledgers, and fail-closed reconciliation rather than a parallel approval queue or recovery store. Every write is idempotent under its candidate/workflow idempotency key.
@@ -274,7 +307,7 @@ Resolved **OBS-ADR-01 through OBS-ADR-08** decisions (incorporating concrete tra
 | Approval | Candidate ID plus host/registration `approval_ref`; replay reuses the same approval and never creates authority from a prompt alone |
 | Package verification | Verified immutable `package_hash` and mandate; mismatch leaves the candidate unregistered and creates no asset |
 | Option/Model probation | Deterministic proposed Subtask/Option/Model IDs and bindings; a partial bundle returns `reconcile_required`, is never executable, and retry repairs rather than duplicates it |
-| Evaluation | Deterministic LearningRun/audit/Option-event IDs; an existing Option event without outcome requires reconciliation and must not blindly replay side effects |
+| Evaluation | Deterministic LearningRun/audit/Option-event IDs; an existing Option event without outcome requires reconciliation unless it is in a valid `waiting_children` state with resumable child evidence, and must never blindly replay side effects |
 | Settle/release | Existing lifecycle evidence plus one governed `active_release`; replay cannot duplicate release/history or promote a candidate directly |
 | Revoke/dormant | Existing asset status and revision/propagation records; historical rows remain queryable and cannot reload as active |
 
@@ -293,6 +326,7 @@ Before PR03 classification or PR04 learning/prompt work begins, the experienced 
 - [ ] **0.5.1 Authority and recovery decisions:** built-ins, state ownership, candidate/asset mapping, STOMP and J/revision authority, LearningRun cardinality/evidence modes, and lifecycle crash recovery.
 - [ ] **0.6.0 Delegated authority:** standing-mandate schema, operator and `policy_auto` evidence, automatic-versus-escalated transitions for both procedural and declarative lanes, settlement/release mandates, exception prompts, policy expiry/revocation, and no-prompt and escalation acceptance paths.
 - [ ] **0.6.0 Evidence and compatibility:** complete trajectory namespace/principal/task-signature checks, authoritative source/verdict history, automatic-declarative admission through S6/ν-gate only, and an explicit legacy unknown-value representation with no synthesized measurements.
+- [ ] **0.7.0 Composite Option flow:** Option-owned flow packages, complete child bundle/version bindings, OptionExecutor pending/resume, generic Scheduler boundaries, dynamic Planner execution evidence, normalized recovery, independent parent/child verdicts, and no Chain asset, Planner candidate column, second executor, or plan-template activation.
 - [ ] **Independent reproduction:** clean isolated Mem + RocksDB verification of PR01A/B tests and full baseline with zero red/unclassified tests.
 
 ---
@@ -311,3 +345,4 @@ Before PR03 classification or PR04 learning/prompt work begins, the experienced 
 - **0.5.0 (2026-11-24 / PR01A draft 2026-11-27):** Added `candidate_kind="concrete_option" | "trajectory_policy"`, immutable `TrajectoryPolicyPackage`, restricted `EffectPredicate`, additive `planner_options.fulfillment`, controlled `NativeAdapter`/`OptionExecutor` NL fulfillment requirement, `PrequentialAudit` (`audit_id`/`verdict_key`), deterministic retrieval, fixed reviewed Horn rules, and sanitized why-provenance. Status: `proposed_for_m0_review` (no implementation acceptance claimed).
 - **0.5.1 (2026-12-05 / experienced-review refinement):** Clarified built-in governance; S2–S5 finalization; candidate persistence and candidate-to-asset mapping; state ownership; LearningRun cardinality, embedded audits, and learning/evaluation evidence modes; STOMP and J/revision authority mappings; fixed-Horn and why-provenance read projections; lifecycle release ordering, atomicity, recovery, and rollback; and untrusted-code isolation, least-privilege mandates, and host permission boundaries. No Schema 15, relation, tool, decision type, or runtime acceptance claim is added.
 - **0.6.0 (delegated-authority refinement):** Added operator and standing-policy (`policy_auto`) approval evidence, transition-specific automatic-versus-escalated behavior, verifiable host authority, automatic declarative admission through S6/ν-gate, authoritative source/verdict history, and settlement/release mandates. Automatic behavior is prohibited for new executable code, expanded scope/effects/budgets, missing consent, material changes, and unresolved conflicts. No new lifecycle state, Schema 15, approval/audit/release relation, host tool, Planner decision type, or combined admission gate is introduced. Planning only; no implementation or acceptance claim.
+- **0.7.0 (2026-12-24, simplified composite-flow refinement):** Defined immutable implementation-backed Option flow packages, complete nested STOMP execution, OptionExecutor `waiting_children → resume → complete`, normalized recovery, dynamic Planner execution evidence, independent parent/child verdicts, and generic Scheduler infrastructure. Kept `subtask + Option + Model` candidates, Schema 14, two candidate/fulfillment kinds, PR02A/B scope, and reserved plan templates unchanged. Added FLOW-01–08/DS-21–26 and PR05C (#21) for W16 final revalidation. Planning only; no implementation or acceptance claim.
