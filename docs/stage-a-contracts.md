@@ -4,7 +4,7 @@ canonical: docs/stage-a-contracts.md
 translation_of: docs/stage-a-contracts.zh-CN.md
 translation_status: draft
 owner: Line 2 (S6/S7/S8 evidence sections); S1–S5 are owned by the lifecycle ADR
-spec_version: 0.6.4
+spec_version: 0.7.0
 status: in_iteration
 change_control: Follow devNotes/stage-a/iterative-testing.md
 source_commit: fe2bb46
@@ -38,7 +38,7 @@ S7 and S8 are payload contracts, not new asset families. No observation, prefere
 
 | Item | Version | Defined in |
 |---|---|---|
-| Evidence specification | `0.6.4` | `devNotes/stage-a/pr01-contracts.md` |
+| Evidence specification | `0.7.0` | `devNotes/stage-a/pr03-evidence-adapters.md` |
 | Envelope mapping | `evidence-envelope-v0.1` | `src/datastore/evidence-envelope.ts` |
 | Step trigger | `step-trigger-v0.1` | `src/datastore/evidence-envelope.ts` |
 | Trajectory policy package | `trajectory-policy-v0.1` | `src/runtime/learning-contracts.ts` |
@@ -199,6 +199,21 @@ Alpha and beta are learning sources. Gamma and delta are held-out episode defini
 
 Detection of near-duplicate trajectories is planned for PR04B. The current validator compares references exactly.
 
+## 5A. Option flow and Planner execution evidence (0.7.0)
+
+S7 and S8 preserve composition evidence without adding a Chain asset, a Planner candidate component, a separate toolchain store, or a new relation.
+
+- A reusable fixed flow is an immutable implementation-backed Option package. It references complete child `subtask + Option + Model` bundles and exact versions, ordered steps, a bounded conditional branch, schema-checked bindings, declared effects/budgets, and package hashes.
+- A run-specific dynamic plan remains in Planner/plan-run events. Dynamic Planner ID, instructions/inference versions, actual host/model information, context/options hashes, decisions, and outcomes are execution evidence, not candidate components or task-specific flow stores.
+- S7 mappings preserve Option flow refs/hashes, child bundle/version refs, parent/child STOMP runs, normalized errors, parameter mappings, branches, retries, and recovery references. Missing bindings remain `unknown`/`null`.
+- Composite execution uses OptionExecutor `waiting_children → resume → complete`; waiting is not success. Scheduler supplies only generic persistence, dispatch, feedback, and resume triggers.
+- Parent and child Models produce independent verdicts. Child success cannot independently confirm the parent composition, which requires its own expected-effect evaluation on disjoint native episodes.
+- Flow/package/child/Model material changes require a new Option version or scoped reevaluation. Dynamic Planner changes are evaluation-environment changes and do not automatically create Option versions.
+- Fixed deterministic flows make zero LLM calls. Dynamic Planner inference is measured separately from connectors, deterministic validators, fixed flows, and native evaluation.
+- Internal lineage needed for recovery and S8 is not the public Stage B S5 `memory_why`/decision-chain export.
+
+Canonical FLOW-01–08 scenarios live in [procedural-options-tests.md](../devNotes/stage-a/procedural-options-tests.md). They are planned scenarios, not current passing evidence.
+
 ## 6. Fixtures and tests
 
 All fixtures are synthetic and live in `tests/fixtures/stage-a/`.
@@ -272,6 +287,8 @@ Deferred to PR03B: the normalized evidence-field registry for effect predicates.
 Not provided by PR01B: connectors, a classifier, ingestion, storage, prompts, learning decisions, or capability certification.
 
 ## Change log
+
+- **0.7.0 (2026-12-24):** Added S7/S8 Option-flow and dynamic Planner execution evidence, nested STOMP lineage, OptionExecutor pending/resume semantics, generic Scheduler boundaries, independent parent/child verdicts, fixed-flow zero-LLM accounting, and FLOW-01–08 references. Kept Schema 14 and candidate components unchanged. Planning only; no implementation or acceptance claim.
 
 - **0.6.4 (2026-12-23, PR01B follow-up review):** Closes the remaining bypasses of the 0.6.3 acceptance check. Any accepted payload that carries an observation field is checked as an observation, even without `observation_kind`. `source_event_id`, `principal_id` and `influenced_by_fact_ids` must not contain a secret or absolute local path. Every accepted payload, whatever its shape, is rejected if a sensitive key, secret or absolute local path appears anywhere in it; errors report paths only. Findings 2 and 3 of the review were already fixed in 0.6.3 (OBS-C07b, REV-04). Test iterations 7–8. Pending experienced review; no acceptance claim.
 

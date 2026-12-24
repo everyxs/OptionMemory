@@ -3,7 +3,7 @@ lang: en
 canonical: devNotes/stage-a/pr05-acceptance.md
 translation_status: reviewed
 owner: Line 1 (runtime acceptance) and Line 2 (evidence/regression/docs)
-spec_version: 0.6.0
+spec_version: 0.7.0
 status: in_iteration
 change_control: Follow iterative-testing.md
 source_commit: ec6e40c
@@ -216,6 +216,59 @@ Record standing policy ID/version, operator or `policy_auto` approval decision I
 
 Expired/revoked policies, new executable code, expanded scope/effects/budgets, missing consent, material changes, source-episode evaluation, duplicate verdicts, and LLM-generated approval claims must not pass. Declarative automatic admission must use FactCandidate → S6/ν-gate and existing revision APIs, with no Option/Model or `active_release` artifacts.
 
+## Simplified Option flow and W16 acceptance (0.7.0)
+
+After #7 and #8 merge, PR05A (#9) and PR05B (#10) may proceed in parallel under their established file/section ownership. PR05C (#21) depends on both and owns Markdown-lineage completion, the generic remote read-only connector, and full W16 revalidation. PR02A/B (#3/#4) retain their existing scope.
+
+### PR05A — W15 flow and Planner acceptance
+
+Use local controlled Options and actual DSH/OpenCode execution; no Zero2X adapter is required.
+
+- Execute an implementation-backed Option flow with a linear sequence and one conditional branch, including root `waiting_children`, resume, and final outcome.
+- Exercise an independent child Planner at runtime and record Planner/version/context/decision/outcome evidence rather than bundling the Planner as a candidate component.
+- Demonstrate bounded argument retry, replacement with another authorized complete child bundle, and permission-denied ask/stop behavior.
+- Verify fixed flows make zero LLM calls, dynamic Planner scenarios use real host decisions, and OptionExecutor remains the only owner of Option implementation semantics. Scheduler only provides generic dispatch, feedback, and resume triggers.
+- Verify parent and child Model verdicts remain independent, every child execution has complete STOMP lineage, and unauthorized nested execution or direct NL-to-tool actions remain blocked.
+- Restart/replay creates no duplicate child runs, side effects, observations, candidates, verdicts, or releases.
+
+Merge these fields into `checks` and require actual rows/logs before setting them true:
+
+```json
+{
+  "option_flow_execution": true,
+  "option_flow_pending_resume": true,
+  "nested_stomp_decision_gates": true,
+  "bounded_flow_error_recovery": true,
+  "independent_parent_child_verdicts": true,
+  "dynamic_planner_execution_evidence": true,
+  "fixed_flow_zero_llm": true,
+  "flow_replay_idempotency": true
+}
+```
+
+Record actual flow package hashes, parent/child plan and Option events, Planner decisions, LearningRun and gamma/delta evaluation IDs, commands, and post-merge CI. FLOW-01–08 are canonical in `procedural-options-tests.md`.
+
+### PR05B — W15 evidence and documentation
+
+Archive source-to-flow-to-child-STOMP lineage, Planner decision/version evidence, flow package hashes, parent/child independent verdicts, error/recovery mappings, and fixed-flow zero-LLM evidence. Verify that no Chain asset, FlowInterpreterPlanner, FixedFlowPlanner, second Option executor, Planner candidate column, plan-template activation, or direct nested execution bypass appears. Record actual IDs and limitations in English and Chinese where applicable.
+
+### PR05C (#21) — W16 final exit
+
+Reuse the existing acceptance script and result schema. Do not add another acceptance framework or pass token.
+
+```json
+{
+  "markdown_lineage_complete": true,
+  "remote_read_only_evidence": true,
+  "remote_sidecar_authority_preserved": true,
+  "option_flow_recovery_revalidated": true,
+  "dynamic_planner_evidence_revalidated": true,
+  "stage_a_w16_revalidation": true
+}
+```
+
+Revalidate W15 lifecycle, learning, flow, and evidence acceptance plus correction, retention/erasure, restart/replay, cancellation, remote source authority, namespace isolation, and credential exclusion. Remote evidence remains read-only and sidecar-scoped and never silently becomes native user confirmation or native real execution. Record actual remote source/snapshot/envelope IDs, Markdown fact/revision IDs, parent/child events, Planner decisions, LearningRun/verdict IDs, and independent-review results.
+
 ## Change log
 
 - **0.1.0 (2026-11-21):** Initial specification. Test iteration 0; no acceptance claim. Refine only through `iterative-testing.md` with classified results and linked evidence.
@@ -225,3 +278,4 @@ Expired/revoked policies, new executable code, expanded scope/effects/budgets, m
 - **0.5.0 (2026-11-24):** Added unified Decision-Gated NL/implementation Options, prequential fan-out, deterministic retrieval, delayed evidence, and scoped Horn/provenance propagation with real-host acceptance requirements.
 
 - **0.6.0 (delegated-authority refinement):** Replaced blanket auto-registration/auto-publish prohibition with unauthorized-automation prohibition. Added real-host no-prompt and escalation paths, DEL-01–06, delegated-authority result fields/evidence IDs, and declarative-admission acceptance. No acceptance claim before execution.
+- **0.7.0 (2026-12-24):** Added W15 Option flow, pending/resume, nested STOMP, bounded recovery, dynamic Planner evidence, fixed-flow zero-LLM, parent/child verdict, and replay acceptance fields. Allowed PR05A/B to proceed in parallel after PR04 and added PR05C (#21) W16 fields and final revalidation. No acceptance claim before execution.

@@ -3,7 +3,7 @@ lang: en
 canonical: devNotes/stage-a/pr03-evidence-adapters.md
 translation_status: reviewed
 owner: Line 2
-spec_version: 0.6.0
+spec_version: 0.7.0
 status: in_iteration
 change_control: Follow iterative-testing.md
 source_commit: ec6e40c
@@ -187,6 +187,37 @@ PR03B may automatically validate and classify observations and construct complet
 
 Implement the relevant DEL-01–06 cases with actual host approval references and source/verdict lineage. Declarative admission continues through FactCandidate → S6/ν-gate; procedural candidates continue through approval/registration and independent native evaluation.
 
+## Simplified Option flow and runtime evidence (0.7.0)
+
+PR03A (#5) owns OptionExecutor flow semantics and composite recovery; PR03B (#6) owns their S7/evidence mappings. PR02A/B (#3/#4) retain their existing scope and generic lifecycle/S2 contracts.
+
+### PR03A — flow execution and recovery
+
+- Validate immutable Option-owned flow packages at execution: complete child `subtask + Option + Model` references and exact versions, ordered steps, one bounded conditional branch, argument bindings, effects/budgets, and package hashes.
+- Implement `waiting_children → resume → complete` in OptionExecutor. Create child STOMP runs through the existing Planner/outbox contract with deterministic parent/child idempotency and complete Planner/Option/Model event lineage. Do not record root success before required children complete.
+- A child run may bind an independent Planner at runtime. Dynamic Planner decisions are execution evidence, not candidate components or task-specific flow stores.
+- Keep Scheduler generic: inbox/outbox, leases, timers, decision dispatch, outcome feedback, and resume triggers only. It must not interpret flow, select tools, choose recovery, or become a second executor.
+- Normalize at least `invalid_arguments`, `tool_unavailable`, and `permission_denied`. Derive retry counts from persisted history, bound argument correction, replace tools only with another authorized complete child bundle, and never automatically retry permission denial.
+- Fixed failure branches belong to the OptionExecutor flow path; unscripted recovery returns to the task Planner. No Chain asset, FlowInterpreterPlanner, FixedFlowPlanner, second Option executor, or plan-template activation is allowed.
+
+### PR03B — S7 flow and Planner evidence
+
+- Preserve Option flow refs/hashes, complete child bundle/version refs, parent/child STOMP runs, normalized errors, parameter mappings, branches, retries, and recovery references.
+- Preserve Planner ID, instructions/inference versions, context/options hashes, decisions, and outcomes as execution evidence. Keep run-specific dynamic plans in Planner/plan-run events and reusable flows in Option packages.
+- Missing Planner, flow, child bundle, state, or outcome information remains `unknown`/`null`; never fabricate a binding or task signature.
+- Retain deterministic no-LLM mapping. Zero2X/GeoGPT/OneAstronomy adapters are post-Stage-A integrations.
+
+### Additional self-tests
+
+- **DS-21:** source-to-flow-to-child-STOMP lineage preserves exact flow/package and child versions without duplicate S7/STOMP projections.
+- **DS-22:** normalized errors distinguish argument, availability, and permission outcomes without fabricated success or independent support.
+- **DS-23:** Planner decision/version evidence remains separate from candidate components and contains no hidden chain-of-thought.
+- **DS-24:** replay/restart reuses deterministic parent/child identities and distinguishes legitimate `waiting_children` from missing-outcome reconciliation.
+- **DS-25:** flow changes map to Option package/version changes; dynamic Planner changes remain evaluation-environment evidence.
+- **DS-26:** missing flow/child/Planner bindings remain unknown/null and cannot produce an executable candidate.
+
+Canonical FLOW-01–08 scenarios are defined in `procedural-options-tests.md`. No implementation or acceptance claim is made by this planning increment.
+
 ## Change log
 
 - **0.1.0 (2026-11-21):** Initial specification. Test iteration 0; no acceptance claim. Refine only through `iterative-testing.md` with classified results and linked evidence.
@@ -195,3 +226,4 @@ Implement the relevant DEL-01–06 cases with actual host approval references an
 - **0.5.0 (2026-11-24):** Added general code/NL stepwise extraction, normalized fan-out evidence, immutable policy-package mapping, optional untrusted semantic proposals, and DS-15–20.
 
 - **0.6.0 (delegated-authority refinement):** Added host approval-evidence resolution, standing execution mandates, exception-only prompts, automatic validated observation/classification, and declarative/procedural authority boundaries. Connectors and LLM output remain non-authoritative. No implementation or acceptance claim.
+- **0.7.0 (2026-12-24):** Added OptionExecutor flow execution and pending/resume, complete nested STOMP runs, normalized recovery, generic Scheduler boundaries, S7 flow/Planner-decision lineage, and DS-21–26. Kept PR02A/B scope, Schema 14, dynamic Planners outside candidates, and Zero2X adapters after Stage A. No implementation or acceptance claim.

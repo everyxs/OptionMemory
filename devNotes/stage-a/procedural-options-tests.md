@@ -3,7 +3,7 @@ lang: en
 canonical: devNotes/stage-a/procedural-options-tests.md
 translation_status: reviewed
 owner: Line 1 (Planner/fulfillment/audit/retrieval) and Line 2 (evidence/merges/provenance/propagation)
-spec_version: 0.6.0
+spec_version: 0.7.0
 status: in_iteration
 change_control: Follow iterative-testing.md
 source_commit: ac913ef
@@ -221,6 +221,21 @@ Generalized abstract NL Skills, evaluated embeddings/HNSW, optional masking/util
 - Raw personal data, secrets, hidden chain-of-thought, or absolute local paths in Planner context/logs/evidence.
 - Changed historical IDs, R4, host tool counts, 97-record boundary, or existing acceptance requirements.
 
+## FLOW — composite Option execution and recovery (0.7.0)
+
+Files: `tests/procedural-options.test.ts`, `tests/learning-recovery.test.ts`, `tests/datastore-evidence.test.ts`, and `tests/procedural-option-evidence.test.ts` according to the existing ownership map. Use local controlled Options and real DSH/OpenCode for the required host scenarios; Zero2X adapters are not Stage A prerequisites.
+
+- **FLOW-01:** an immutable implementation-backed Option flow round-trips complete child bundle/version references, ordered steps, one conditional branch, schema-checked bindings, effects/budgets, and package hash. No Chain asset, Planner candidate field, third fulfillment kind, or plan-template activation appears.
+- **FLOW-02:** OptionExecutor executes the flow through complete child STOMP runs and root `waiting_children → resume → complete`; the root never records success before required children finish. Scheduler only dispatches decisions/outcomes and generic resume triggers.
+- **FLOW-03:** a child run uses an independent Planner binding at runtime, and Planner ID/version/context/decision/outcome evidence remains separate from the learned bundle and hidden chain-of-thought.
+- **FLOW-04:** `invalid_arguments` permits only bounded schema-valid correction with retry counts derived from persisted history; budget exhaustion stops without another side effect.
+- **FLOW-05:** `tool_unavailable` returns to the task Planner, which may select another authorized complete child bundle; `permission_denied` never retries automatically and can only ask/stop.
+- **FLOW-06:** fixed failure branches execute deterministically with zero LLM calls, while unscripted recovery returns to the task Planner. NL output and Scheduler never invoke tools directly.
+- **FLOW-07:** parent and child Model verdicts remain independent, source episodes are excluded, and exact parent flow versions receive independent native gamma/delta evaluation without duplicate verdicts.
+- **FLOW-08:** cancellation, crash, restart, and replay distinguish legitimate waiting from missing-outcome reconciliation and create no duplicate child runs, side effects, candidates, evaluations, verdicts, or releases.
+
+Flow/package/child/Model material changes require a new Option version or scoped reevaluation. Dynamic Planner changes are evaluation-environment changes and do not automatically create Option versions. General DAGs, unbounded recursion, arbitrary Planner generation, FlowInterpreterPlanner, FixedFlowPlanner, second executors, and plan-template activation are merge blockers.
+
 ## Delegated authority scenarios (0.6.0)
 
 Run DEL-02–06 from `concrete-learning-tests.md` for both implementation-backed and trajectory-policy Options. Operator and `policy_auto` evidence must resolve to exact candidate/package/scope and policy version. Automatic low-risk registration/execution/settlement/release requires the corresponding standing mandates; no transition inherits authority merely from observation, candidate status, LLM output, or successful evaluation.
@@ -234,3 +249,4 @@ Declarative fixtures remain in the separate FactCandidate → S6/ν-gate lane an
 - **0.5.0 (2026-11-24):** Added unified NL/implementation Option, stepwise, retrieval, immutable merge, delayed evidence, fixed Horn/why-provenance, prequential fan-out, scoped propagation, and controlled NL fulfillment test requirements. Test iteration 0; no implementation or acceptance claim.
 
 - **0.6.0 (delegated-authority refinement):** Added DEL-02–06 for both fulfillment kinds, complete trajectory scope, authoritative settlement history, standing-mandate automation, and operator escalation. Preserved PR04A retrieval ownership and separate declarative admission. No implementation or acceptance claim.
+- **0.7.0 (2026-12-24):** Added FLOW-01–08 for immutable Option flow packages, OptionExecutor pending/resume, nested STOMP and Decision Gates, dynamic Planner evidence, bounded error recovery, fixed-flow zero LLM, independent parent/child verdicts, and restart/replay. No implementation or acceptance claim.

@@ -22,6 +22,8 @@ tags:
 # Week 13–14 Development Handbook: Self-Learning MVP and Semantic Evidence
 
 > This handbook is self-contained through the canonical files in `devNotes/stage-a/`. Use the short prompts below, then read the exact spec and test files for each PR. Paths marked **planned** are implementation targets, not current capabilities. Acceptance commands and pass tokens must not be cited as passing until real evidence exists.
+>
+> **0.7.0 simplified composite-flow override:** reusable flows are immutable implementation-backed Option packages; dynamic Planners remain runtime control-plane services outside the learned bundle; OptionExecutor owns flow semantics and `waiting_children → resume → complete`; Scheduler only provides generic persistence/dispatch/resume infrastructure. Schema 14 and PR02A/B (#3/#4) remain unchanged. Read `docs/lifecycle-learning-adr.md` §9A, `devNotes/stage-a/procedural-options-tests.md` FLOW-01–08, and the 0.7.0 sections in the PR03–PR05 specifications before implementation. After #7/#8 merge, #9/#10 may proceed in parallel; #21 owns W16 final exit after both.
 
 ## 1. Objective and delivery boundary
 

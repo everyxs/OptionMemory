@@ -4,7 +4,7 @@ canonical: docs/stage-a-contracts.md
 translation_of: docs/stage-a-contracts.md
 translation_status: draft
 owner: 线 2（S6/S7/S8 证据章节）；S1–S5 由生命周期 ADR 负责
-spec_version: 0.6.4
+spec_version: 0.7.0
 status: in_iteration
 change_control: 遵循 devNotes/stage-a/iterative-testing.md
 source_commit: fe2bb46
@@ -38,7 +38,7 @@ S7 和 S8 是载荷契约，不是新的资产类别。不新增观察、偏好�
 
 | 项目 | 版本 | 定义位置 |
 |---|---|---|
-| 证据规范 | `0.6.4` | `devNotes/stage-a/pr01-contracts.md` |
+| 证据规范 | `0.7.0` | `devNotes/stage-a/pr03-evidence-adapters.md` |
 | 信封映射 | `evidence-envelope-v0.1` | `src/datastore/evidence-envelope.ts` |
 | 步骤触发器 | `step-trigger-v0.1` | `src/datastore/evidence-envelope.ts` |
 | 轨迹策略包 | `trajectory-policy-v0.1` | `src/runtime/learning-contracts.ts` |
@@ -199,6 +199,21 @@ alpha 和 beta 是学习来源。gamma 和 delta 以及对应的 `nl-` 文件是
 
 近似重复轨迹的检测规划在 PR04B。当前校验器只做引用的精确比较。
 
+## 5A. Option flow 与 Planner 执行证据（0.7.0）
+
+S7 和 S8 保留组合执行证据，但不新增 Chain 资产、Planner 候选组件、独立工具链存储或新关系表。
+
+- 可复用固定流程是不可变的实现型 Option package，包含完整子 `subtask + Option + Model` bundle 及精确版本、有序步骤、一个有界条件分支、经 Schema 校验的参数绑定、声明的 effects/budgets 和 package hash。
+- 单次运行的动态规划保留在 Planner/plan-run 事件中。动态 Planner ID、instructions/inference 版本、实际 host/model 信息、上下文与候选 Options 哈希、决策及结果属于执行证据，不属于候选组件，也不作为任务特定流程的第二存储。
+- S7 映射保留 Option flow 引用/哈希、子 bundle/版本引用、父子 STOMP 运行、规范化错误、参数映射、分支、重试和恢复引用。缺失绑定保持 `unknown`/`null`。
+- 组合执行使用 OptionExecutor 的 `waiting_children → resume → complete`；等待不是成功。Scheduler 只提供通用持久化、分发、结果回流和恢复触发。
+- 父子 Model 分别形成独立 verdict。子执行成功不能独立确认父组合，父组合必须在互不重叠的原生 episode 上接受自己的预期效果评估。
+- flow/package/子 bundle/Model 的材料变化需要新 Option 版本或范围内重评。动态 Planner 变化属于评估环境变化，不自动产生 Option 新版本。
+- 固定确定性流程的 LLM 调用数为零。动态 Planner 推理与连接器、确定性校验器、固定流程和原生评估分别计量。
+- 恢复和 S8 所需的内部血缘不等于启用 Stage B 的公共 S5 `memory_why`/决策链导出。
+
+FLOW-01–08 的权威场景见[程序性 Options 测试计划](../devNotes/stage-a/procedural-options-tests.md)。这些是规划场景，不是当前通过证据。
+
 ## 6. Fixture 与测试
 
 所有 fixture 均为合成数据，位于 `tests/fixtures/stage-a/`。
@@ -272,6 +287,8 @@ PR01B 待决事项：
 PR01B 不提供：连接器、分类器、摄取、存储、提示、学习决策或能力认证。
 
 ## 变更日志
+
+- **0.7.0（2026-12-24）：** 新增 S7/S8 Option flow 与动态 Planner 执行证据、嵌套 STOMP 血缘、OptionExecutor pending/resume 语义、通用 Scheduler 边界、父子独立 verdict、固定流程零 LLM 计量和 FLOW-01–08 引用。Schema 14 与候选组件保持不变。仅为规划，不构成实现或验收声明。
 
 - **0.6.4（2026-12-23，PR01B 后续审阅）：** 补上 0.6.3 接受检查中剩余的绕过途径。任何带有观察字段的已接受载荷都按观察检查，即使缺少 `observation_kind`。`source_event_id`、`principal_id` 和 `influenced_by_fact_ids` 不得包含机密或本地绝对路径。所有已接受的载荷，无论形态如何，只要任何位置出现敏感字段名、机密或本地绝对路径，就会被拒绝；错误信息只列出路径。审阅的第 2、3 项已在 0.6.3 中修复（OBS-C07b、REV-04）。测试迭代 7–8。等待资深审阅；不构成验收声明。
 
