@@ -67,6 +67,7 @@ export interface OptionExecResult {
 }
 
 const implementations = new Map<string, OptionImplementation>();
+const nlFulfillmentHandlers = new Map<string, OptionImplementation>();
 
 export function implementationKey(piType: string, piRef: string): string {
   return `${piType}:${piRef}`;
@@ -78,6 +79,128 @@ export function registerControlledOptionImplementation(
   implementation: OptionImplementation,
 ): void {
   implementations.set(implementationKey(piType, piRef), implementation);
+}
+
+export function registerControlledNlFulfillmentHandler(
+  piRef: string,
+  handler: OptionImplementation,
+): void {
+  nlFulfillmentHandlers.set(piRef, handler);
+}
+
+export function unregisterControlledNlFulfillmentHandler(piRef: string): void {
+  nlFulfillmentHandlers.delete(piRef);
+}
+
+function asObject(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+const FORBIDDEN_NL_EFFECT_PATTERN = /^(shell|exec|bash|tool_call|direct_tool|write_file|delete_file|system_exec)/i;
+
+function validateNlFulfillmentPreconditions(
+  option: OptionRow,
+  model: ModelRow,
+  request: OptionExecutionRequest,
+): string | null {
+  const beta = asObject(option.beta_success);
+  const evidenceSpec = asObject(model.evidence_spec);
+  const betaHash = typeof beta.package_hash === "string" && beta.package_hash.trim() ? beta.package_hash : null;
+  const specHash = typeof evidenceSpec.package_hash === "string" && evidenceSpec.package_hash.trim() ? evidenceSpec.package_hash : null;
+  if (betaHash && specHash && betaHash !== specHash) {
+    return `NL option ${option.option_id} has mismatched option/model policy package_hash`;
+  }
+  const approvedHash = betaHash ?? specHash;
+  if (!approvedHash) {
+    return `NL option ${option.option_id} lacks approved policy package_hash`;
+  }
+  const scope = asObject(request.mandate.scope);
+  const args = asObject(request.arguments);
+  if (scope.expected_package_hash !== undefined && (typeof scope.expected_package_hash !== "string" || !scope.expected_package_hash.trim())) {
+    return "NL mandate expected_package_hash must be a non-empty string";
+  }
+  if (args.policy_hash !== undefined && (typeof args.policy_hash !== "string" || !args.policy_hash.trim())) {
+    return "NL arguments.policy_hash must be a non-empty string";
+  }
+  const hasMandateHash = typeof scope.expected_package_hash === "string" && scope.expected_package_hash.trim().length > 0;
+  const hasArgHash = typeof args.policy_hash === "string" && args.policy_hash.trim().length > 0;
+  if (!hasMandateHash && !hasArgHash) {
+    return "NL fulfillment requires explicit policy package_hash pinning in mandate.scope.expected_package_hash or arguments.policy_hash";
+  }
+  if (hasMandateHash && scope.expected_package_hash !== approvedHash) {
+    return `NL policy package_hash mismatch (mandate): expected ${approvedHash}, got ${scope.expected_package_hash}`;
+  }
+  if (hasArgHash && args.policy_hash !== approvedHash) {
+    return `NL policy package_hash mismatch (arguments): expected ${approvedHash}, got ${args.policy_hash}`;
+  }
+
+  const declaredEffects = Array.isArray(beta.declared_effects)
+    ? beta.declared_effects.filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+    : Array.isArray(evidenceSpec.declared_effects)
+      ? evidenceSpec.declared_effects.filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+      : [];
+  if (declaredEffects.length === 0) {
+    return `NL option ${option.option_id} lacks declared_effects`;
+  }
+  const forbiddenEffect = declaredEffects.find((eff) => FORBIDDEN_NL_EFFECT_PATTERN.test(eff));
+  if (forbiddenEffect) {
+    return `NL option cannot declare direct tool/exec effect: ${forbiddenEffect}`;
+  }
+  const allowedEffects = Array.isArray(scope.allowed_effects)
+    ? scope.allowed_effects.filter((v): v is string => typeof v === "string")
+    : [];
+  const disallowed = declaredEffects.filter((eff) => !allowedEffects.includes(eff));
+  if (disallowed.length > 0) {
+    return `NL option declared_effects exceed mandate allowed_effects: ${disallowed.join(", ")}`;
+  }
+
+  const budget = asObject(request.mandate.budget);
+  const hasTokenBudget = typeof budget.max_tokens === "number" && Number.isFinite(budget.max_tokens) && budget.max_tokens > 0;
+  const hasCostBudget = typeof budget.max_cost === "number" && Number.isFinite(budget.max_cost) && budget.max_cost > 0;
+  if (!hasTokenBudget && !hasCostBudget) {
+    return "NL fulfillment requires explicit positive inference budget (mandate.budget.max_tokens or max_cost)";
+  }
+  if (args.requested_tokens !== undefined) {
+    if (typeof args.requested_tokens !== "number" || !Number.isFinite(args.requested_tokens) || args.requested_tokens < 0) {
+      return "NL requested_tokens must be a finite non-negative number";
+    }
+    if (!hasTokenBudget || args.requested_tokens > (budget.max_tokens as number)) {
+      return `NL inference token request (${args.requested_tokens}) exceeds mandate budget (${budget.max_tokens ?? "unset"})`;
+    }
+  }
+  if (args.estimated_cost !== undefined) {
+    if (typeof args.estimated_cost !== "number" || !Number.isFinite(args.estimated_cost) || args.estimated_cost < 0) {
+      return "NL estimated_cost must be a finite non-negative number";
+    }
+    if (!hasCostBudget || args.estimated_cost > (budget.max_cost as number)) {
+      return `NL inference cost (${args.estimated_cost}) exceeds mandate max_cost (${budget.max_cost ?? "unset"})`;
+    }
+  }
+  return null;
+}
+
+function hasDirectNlToolInvocation(output: unknown, seen = new WeakSet<object>(), depth = 0): boolean {
+  if (output === null || output === undefined || typeof output !== "object") return false;
+  if (depth > 32) return true;
+  if (seen.has(output as object)) return false;
+  seen.add(output as object);
+  if (Array.isArray(output)) {
+    return output.some((item) => hasDirectNlToolInvocation(item, seen, depth + 1));
+  }
+  const obj = output as Record<string, unknown>;
+  if (obj.direct_tool_call === true) return true;
+  if (typeof obj.invoke_tool === "string" && obj.invoke_tool.trim().length > 0) return true;
+  if (typeof obj.execute_tool === "string" && obj.execute_tool.trim().length > 0) return true;
+  if (Array.isArray(obj.tool_calls) && obj.tool_calls.length > 0) return true;
+  if (Array.isArray(obj.function_calls) && obj.function_calls.length > 0) return true;
+  if (obj.tool_call !== undefined && obj.tool_call !== null && obj.tool_call !== false && obj.tool_call !== "") return true;
+  if (obj.function_call !== undefined && obj.function_call !== null && obj.function_call !== false && obj.function_call !== "") return true;
+  for (const value of Object.values(obj)) {
+    if (hasDirectNlToolInvocation(value, seen, depth + 1)) return true;
+  }
+  return false;
 }
 
 export function schemaError(value: unknown, schema: unknown, path = "$"): string | null {
@@ -298,8 +421,21 @@ export class OptionExecutor {
     if (inputError) return blocked(inputError);
     const preconditions = await preconditionsMet(option);
     if (!preconditions.ok) return blocked(preconditions.reason ?? "initiation preconditions are not met");
-    const implementation = implementations.get(implementationKey(option.pi_type, option.pi_ref));
-    if (!implementation) return blocked(`unregistered controlled implementation: ${implementationKey(option.pi_type, option.pi_ref)}`);
+    const isNlFulfillment = option.pi_type === "natural_language";
+    const implementation = isNlFulfillment
+      ? nlFulfillmentHandlers.get(option.pi_ref)
+      : implementations.get(implementationKey(option.pi_type, option.pi_ref));
+    if (!implementation) {
+      return blocked(
+        isNlFulfillment
+          ? `unregistered controlled NL fulfillment handler: ${option.pi_ref}`
+          : `unregistered controlled implementation: ${implementationKey(option.pi_type, option.pi_ref)}`,
+      );
+    }
+    if (isNlFulfillment) {
+      const nlError = validateNlFulfillmentPreconditions(option, model, request);
+      if (nlError) return blocked(nlError);
+    }
     if (request.implementation_version && request.implementation_version !== "1.0") {
       return blocked(`implementation version mismatch: ${request.implementation_version}`);
     }
@@ -350,6 +486,20 @@ export class OptionExecutor {
         result.output = { ...result.output, settlement_id: transientSettlementIdFor(optionEventId) };
       }
       if (request.signal?.aborted) throw new DOMException("Execution cancelled", "AbortError");
+      if (isNlFulfillment && hasDirectNlToolInvocation(result.output)) {
+        const toolDenyReason = "NL fulfillment output cannot directly invoke tools; submit a separate authorized execute decision";
+        await recordOptionObservation({ option_event_id: optionEventId, observation_type: "error", value_json: { message: toolDenyReason } });
+        const cost = { observed: true, duration_ms: Date.now() - startTime, monetary: null };
+        const outcome = await finishOptionExecution({
+          option_event_id: optionEventId,
+          status: "blocked",
+          evaluation_json: { scalar_reward: null },
+          cost_json: cost,
+          error_json: { kind: "nl_direct_tool_denied", message: toolDenyReason },
+        });
+        if (outcome.gate === "blocked") return blocked(outcome.reason ?? "could not persist outcome");
+        return blocked(toolDenyReason);
+      }
       const outputError = schemaError(result.output, option.beta_output_schema);
       if (outputError) {
         await recordOptionObservation({ option_event_id: optionEventId, observation_type: "error", value_json: { message: outputError } });

@@ -68,6 +68,10 @@ import {
   type RuntimeSubtaskLeaseRow,
 } from "./runtime";
 import { SIDECAR_EVENT_COLUMNS, type SidecarEventRow } from "./sidecar";
+import {
+  PROCEDURAL_CANDIDATE_COLUMNS,
+  type ProceduralCandidateRow,
+} from "../runtime/learning-contracts";
 
 export interface MnesticClientOptions {
   /** 默认 http://127.0.0.1:9070/text-query */
@@ -269,6 +273,14 @@ export class MnesticClient {
     return this.getAssetById("subtasks", "subtask_id", SUBTASK_COLUMNS, id);
   }
 
+  async listSubtasks(): Promise<SubtaskRow[]> {
+    const cols = SUBTASK_COLUMNS.join(", ");
+    const res = await this.execute(`?[${cols}] := *subtasks{${cols}}`);
+    return res.rows.map((row) =>
+      Object.fromEntries(res.headers.map((header, i) => [header, row[i]])),
+    ) as unknown as SubtaskRow[];
+  }
+
   async putModel(row: ModelRow): Promise<void> {
     await this.putAssetRows("models", "model_id", MODEL_COLUMNS, [{
       ...row,
@@ -282,8 +294,98 @@ export class MnesticClient {
     return this.execute(GET_MODEL_BY_ID, { id: modelId });
   }
 
+  async listModels(): Promise<ModelRow[]> {
+    const cols = MODEL_COLUMNS.join(", ");
+    const res = await this.execute(`?[${cols}] := *models{${cols}}`);
+    return res.rows.map((row) =>
+      Object.fromEntries(res.headers.map((header, i) => [header, row[i]])),
+    ) as unknown as ModelRow[];
+  }
+
   async getOptionById(optionId: string): Promise<NamedRows> {
     return this.execute(GET_OPTION_BY_ID, { id: optionId });
+  }
+
+  // ---------- Stage A Line 1: Schema 14 procedural_candidates & atomic governed lifecycle ----------
+
+  async putProceduralCandidate(row: ProceduralCandidateRow): Promise<void> {
+    await this.putAssetRows("procedural_candidates", "candidate_id", PROCEDURAL_CANDIDATE_COLUMNS, [row]);
+  }
+
+  async getProceduralCandidateById(candidateId: string): Promise<NamedRows> {
+    return this.getAssetById("procedural_candidates", "candidate_id", PROCEDURAL_CANDIDATE_COLUMNS, candidateId);
+  }
+
+  async getProceduralCandidateByIdempotencyKey(idempotencyKey: string): Promise<NamedRows> {
+    return this.listAssetByField("procedural_candidates", PROCEDURAL_CANDIDATE_COLUMNS, "idempotency_key", idempotencyKey);
+  }
+
+  async listProceduralCandidates(): Promise<ProceduralCandidateRow[]> {
+    const cols = PROCEDURAL_CANDIDATE_COLUMNS.join(", ");
+    const res = await this.execute(`?[${cols}] := *procedural_candidates{${cols}}`);
+    return res.rows.map((row) =>
+      Object.fromEntries(res.headers.map((header, i) => [header, row[i]])),
+    ) as unknown as ProceduralCandidateRow[];
+  }
+
+  /**
+   * Single-transaction Cozo write across any subset of governed lifecycle tables
+   * (subtasks, options, models, procedural_candidates, facts).
+   */
+  async putGovernedLifecycleAtomic(input: {
+    subtask?: SubtaskRow;
+    option?: OptionRow;
+    model?: ModelRow;
+    candidate?: ProceduralCandidateRow;
+    facts?: FactRow[];
+  }): Promise<void> {
+    const clauses: string[] = [];
+    const params: Record<string, unknown> = {};
+    const addClause = (
+      paramKey: string,
+      table: string,
+      keyCol: string,
+      columns: readonly string[],
+      rows: object[],
+    ) => {
+      if (rows.length === 0) return;
+      const cols = columns.join(", ");
+      const valCols = columns.slice(1).join(", ");
+      clauses.push(`{?[${cols}] <- $${paramKey} :put ${table} {${keyCol} => ${valCols}};}`);
+      params[paramKey] = rows.map((row) =>
+        columns.map((column) => (row as Record<string, unknown>)[column]),
+      );
+    };
+
+    if (input.subtask) {
+      addClause("subtasks_rows", "subtasks", "subtask_id", SUBTASK_COLUMNS, [input.subtask]);
+    }
+    if (input.option) {
+      addClause("options_rows", "options", "option_id", OPTION_COLUMNS, [{
+        ...input.option,
+        input_schema: input.option.input_schema ?? null,
+        created_at: input.option.created_at ?? null,
+        parent_option_id: input.option.parent_option_id ?? null,
+        parent_version: input.option.parent_version ?? null,
+        origin_event_id: input.option.origin_event_id ?? null,
+      }]);
+    }
+    if (input.model) {
+      addClause("models_rows", "models", "model_id", MODEL_COLUMNS, [{
+        ...input.model,
+        reasoning_spec: input.model.reasoning_spec ?? null,
+        evidence_spec: input.model.evidence_spec ?? null,
+        evaluation_spec: input.model.evaluation_spec ?? null,
+      }]);
+    }
+    if (input.candidate) {
+      addClause("candidates_rows", "procedural_candidates", "candidate_id", PROCEDURAL_CANDIDATE_COLUMNS, [input.candidate]);
+    }
+    if (input.facts && input.facts.length > 0) {
+      addClause("facts_rows", "facts", "id", FACT_COLUMNS, input.facts);
+    }
+    if (clauses.length === 0) return;
+    await this.execute(clauses.join("\n"), params);
   }
 
   async getProceduralKnowledgeByOptionId(optionId: string): Promise<NamedRows> {

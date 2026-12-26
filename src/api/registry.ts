@@ -7,6 +7,7 @@ import {
   type SubtaskRow,
 } from "../memory/assets";
 import type { GateResult } from "../runtime/nuGate";
+import { isBuiltinExecutionChannel } from "./procedural-candidates";
 
 export interface RegisterResult extends GateResult {
   id: string;
@@ -42,7 +43,27 @@ export async function registerRule(rule: RuleRow): Promise<RegisterResult> {
   return { id: rule.rule_id, gate: "pass" };
 }
 
-export async function registerOption(input: OptionInput): Promise<RegisterResult> {
+export interface RegisterOptionContext {
+  viaTool?: boolean;
+}
+
+const GOVERNED_CANDIDATE_SOURCE_PATTERN = /(markdown|skill|jsonl|trajectory|policy|candidate|learned|csv|observed|external)/i;
+const SKILL_PI_REF_PATTERN = /(^skill:|SKILL\.md|^pkg:\/\/)/i;
+
+function isSkillLikeOrGovernedOption(option: OptionRow, viaTool: boolean): boolean {
+  if (option.option_type !== "atomic") return true;
+  if (option.template_id !== null) return true;
+  if (option.pi_type === "skill") return true;
+  if (option.pi_type === "natural_language") return true;
+  if (SKILL_PI_REF_PATTERN.test(option.pi_ref)) return true;
+  if (viaTool && GOVERNED_CANDIDATE_SOURCE_PATTERN.test(option.lin_source)) return true;
+  return false;
+}
+
+export async function registerOption(
+  input: OptionInput,
+  context: RegisterOptionContext = {},
+): Promise<RegisterResult> {
   const option: OptionRow = {
     ...input,
     option_type: input.option_type ?? "atomic",
@@ -63,10 +84,102 @@ export async function registerOption(input: OptionInput): Promise<RegisterResult
   if (!Number.isFinite(option.eps_value)) missing.push("eps_value");
   if (!Array.isArray(option.j_premise_ids)) missing.push("j_premise_ids");
   if (missing.length > 0) return blocked(option.option_id ?? "", [...new Set(missing)]);
-  if (option.option_type !== "atomic") {
-    return { id: option.option_id, gate: "blocked", reason: "MVP only permits atomic options" };
+  if (option.option_type !== "atomic" || option.template_id !== null) {
+    return {
+      id: option.option_id,
+      gate: "blocked",
+      reason: "governed Skill-like or non-atomic options must enter through procedural_candidates and registerApprovedCandidate",
+    };
   }
-  await getMemoryClient().putOption(option);
+  const viaTool = context.viaTool === true;
+  if (viaTool) {
+    if (option.status !== "probation") {
+      return {
+        id: option.option_id,
+        gate: "blocked",
+        reason: `propose_option can only propose options in status="probation" (got ${option.status})`,
+      };
+    }
+    if (isBuiltinExecutionChannel(option)) {
+      return {
+        id: option.option_id,
+        gate: "blocked",
+        reason: `propose_option cannot register or overwrite built-in execution channel ${option.option_id}`,
+      };
+    }
+  }
+  const requiresGovernedGate = isSkillLikeOrGovernedOption(option, viaTool);
+  if (requiresGovernedGate) {
+    return {
+      id: option.option_id,
+      gate: "blocked",
+      reason: "governed Skill-like or natural_language candidate cannot bypass procedural_candidates registration gate",
+    };
+  }
+
+  const client = getMemoryClient();
+  const existingOptRes = await client.getOptionById(option.option_id);
+  if (existingOptRes.rows.length > 0) {
+    const existingOpt = Object.fromEntries(
+      existingOptRes.headers.map((header, idx) => [header, existingOptRes.rows[0]![idx]]),
+    ) as Record<string, unknown>;
+    const existingStatus = String(existingOpt.status ?? "");
+    const existingPiType = String(existingOpt.pi_type ?? "");
+    const existingPiRef = String(existingOpt.pi_ref ?? "");
+    if (existingStatus === "revoked") {
+      return {
+        id: option.option_id,
+        gate: "blocked",
+        reason: `revoked option ${option.option_id} cannot be overwritten or resurrected via registerOption`,
+      };
+    }
+    if (
+      existingPiType === "skill" ||
+      existingPiType === "natural_language" ||
+      SKILL_PI_REF_PATTERN.test(existingPiRef)
+    ) {
+      return {
+        id: option.option_id,
+        gate: "blocked",
+        reason: `governed option ${option.option_id} cannot be overwritten via registerOption`,
+      };
+    }
+    if (viaTool && existingStatus === "settled") {
+      return {
+        id: option.option_id,
+        gate: "blocked",
+        reason: `propose_option cannot overwrite settled option ${option.option_id}`,
+      };
+    }
+  }
+
+  try {
+    const candidates = await client.listProceduralCandidates();
+    const matchingCandidate = candidates.find(
+      (candidate) =>
+        typeof candidate.proposed_option === "object" &&
+        candidate.proposed_option !== null &&
+        (candidate.proposed_option as Record<string, unknown>).option_id === option.option_id,
+    );
+    if (matchingCandidate) {
+      return {
+        id: option.option_id,
+        gate: "blocked",
+        reason: `option ${option.option_id} belongs to procedural candidate ${matchingCandidate.candidate_id}; use procedural lifecycle APIs instead of registerOption`,
+      };
+    }
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (!msg.includes("procedural_candidates")) {
+      return {
+        id: option.option_id,
+        gate: "blocked",
+        reason: `cannot verify procedural_candidates gate: ${msg}`,
+      };
+    }
+  }
+
+  await client.putOption(option);
   return { id: option.option_id, gate: "pass" };
 }
 
