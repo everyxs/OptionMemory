@@ -1,0 +1,44 @@
+{
+  "fixture_id": "unknown",
+  "description": "Synthetic. Ambiguous activity with no safe task signature.",
+  "input": {
+    "source_kind": "trajectory",
+    "source_ref": "trajectory://fixture/unknown",
+    "snapshot_ref": null,
+    "connector_version": "fixture-v0.1",
+    "namespace": "fixture-project",
+    "task_signature": null,
+    "evidence_mode": "sidecar",
+    "observed_at": 1764000000,
+    "payload": {
+      "observation_kind": "outcome",
+      "actor": "external",
+      "source_event_id": "evt_unknown",
+      "principal_id": null,
+      "personal": false,
+      "consent": "not_required",
+      "pattern": {
+        "kind": "concrete_trajectory",
+        "scope": "project:example",
+        "value": {
+          "activity": "opened several files"
+        }
+      },
+      "influenced_by_fact_ids": []
+    },
+    "payload_ref": null
+  },
+  "expected": {
+    "persist": true,
+    "classification": {
+      "classification": "unknown",
+      "classifier_version": "observation-classifier-contract-v0.1",
+      "status": "need_more_evidence",
+      "source_refs": [
+        "trajectory://fixture/unknown"
+      ],
+      "components": [],
+      "unmapped": []
+    }
+  }
+}

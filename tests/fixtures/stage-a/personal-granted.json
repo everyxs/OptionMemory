@@ -1,0 +1,54 @@
+{
+  "fixture_id": "personal-granted",
+  "description": "Synthetic. Personal observation with consent granted.",
+  "input": {
+    "source_kind": "jsonl",
+    "source_ref": "jsonl://fixture/personal#2",
+    "snapshot_ref": null,
+    "connector_version": "fixture-v0.1",
+    "namespace": "fixture-project",
+    "task_signature": null,
+    "evidence_mode": "real",
+    "observed_at": 1764000000,
+    "payload": {
+      "observation_kind": "instruction",
+      "actor": "user",
+      "source_event_id": "evt_personal_granted",
+      "principal_id": "principal_a",
+      "personal": true,
+      "consent": "granted",
+      "pattern": {
+        "kind": "preference",
+        "scope": "principal",
+        "value": {
+          "subject": "reply_length",
+          "value": "short"
+        }
+      },
+      "influenced_by_fact_ids": []
+    },
+    "payload_ref": null
+  },
+  "expected": {
+    "persist": true,
+    "classification": {
+      "classification": "declarative",
+      "classifier_version": "observation-classifier-contract-v0.1",
+      "status": "classified",
+      "source_refs": [
+        "jsonl://fixture/personal#2"
+      ],
+      "components": [
+        {
+          "lane": "declarative",
+          "candidate_type": "fact_candidate",
+          "admission_gate": "s6_nu_gate",
+          "source_refs": [
+            "jsonl://fixture/personal#2"
+          ]
+        }
+      ],
+      "unmapped": []
+    }
+  }
+}

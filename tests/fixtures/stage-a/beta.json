@@ -1,0 +1,96 @@
+{
+  "fixture_id": "beta",
+  "description": "Synthetic. Concrete sidecar trajectory beta.",
+  "input": {
+    "source_kind": "trajectory",
+    "source_ref": "trajectory://fixture/beta",
+    "snapshot_ref": null,
+    "connector_version": "fixture-v0.1",
+    "namespace": "fixture-project",
+    "task_signature": {
+      "goal": "Read the declared value from a Markdown note",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "note_ref"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "value"
+        ]
+      },
+      "applicable_scope": {
+        "project": "example",
+        "allowed_effects": [
+          "memory_projection_read"
+        ]
+      },
+      "premise_ids": []
+    },
+    "evidence_mode": "sidecar",
+    "observed_at": 1764000000,
+    "payload": {
+      "observation_kind": "outcome",
+      "actor": "external",
+      "source_event_id": "evt_beta",
+      "principal_id": null,
+      "personal": false,
+      "consent": "not_required",
+      "pattern": {
+        "kind": "concrete_trajectory",
+        "scope": "project:example",
+        "value": {
+          "episode_id": "ep_beta",
+          "pi_ref": "markdown-note@v1",
+          "implementation_version": "v1",
+          "arguments": {
+            "note_ref": "fixture://notes/beta"
+          },
+          "pre_state": {
+            "source_hash": "sha-beta"
+          },
+          "post_state": {
+            "source_hash": "sha-beta"
+          },
+          "output": {
+            "value": "B",
+            "chunk_refs": [
+              "chunk://beta/1"
+            ]
+          },
+          "outcome": "success",
+          "verification": {
+            "verifier_id": "fixture-verifier",
+            "verdict": "accepted"
+          }
+        }
+      },
+      "influenced_by_fact_ids": []
+    },
+    "payload_ref": null
+  },
+  "expected": {
+    "persist": true,
+    "classification": {
+      "classification": "procedural",
+      "classifier_version": "observation-classifier-contract-v0.1",
+      "status": "classified",
+      "source_refs": [
+        "trajectory://fixture/beta"
+      ],
+      "components": [
+        {
+          "lane": "procedural",
+          "candidate_type": "s1_candidate",
+          "admission_gate": "s1_registration",
+          "source_refs": [
+            "trajectory://fixture/beta"
+          ]
+        }
+      ],
+      "unmapped": []
+    }
+  }
+}

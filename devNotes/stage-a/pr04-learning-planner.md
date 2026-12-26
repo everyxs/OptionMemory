@@ -3,7 +3,7 @@ lang: en
 canonical: devNotes/stage-a/pr04-learning-planner.md
 translation_status: reviewed
 owner: Line 1 (Learning Planner, proactive prompts, and Planner context) and Line 2 (observation evidence and candidate mappings)
-spec_version: 0.5.0
+spec_version: 0.7.0
 status: in_iteration
 change_control: Follow iterative-testing.md
 source_commit: ec6e40c
@@ -57,7 +57,7 @@ export async function evaluateLearningBundle(candidate: LearningBundle): Promise
 5. Build a complete bundle from a concrete verified trajectory: `proposed_subtask`, observed `pi_ref`/implementation version and arguments, Model evidence/evaluation specs, premise IDs, and `approval_ref=null`. Reuse a compatible Option/Model or preserve version lineage through PR02; do not generate an abstract skill.
 6. When state changes apply, freeze expected transition and invariants in `model_event(anticipation)` before subsequent evaluation. Otherwise set `expected_transition=null`; never reconstruct expected effects retroactively from historical outcomes.
 7. Evaluate on the next natural task or an approved isolated native run on a non-source episode. Exclude all learning episodes and allow at most one conclusive verdict per candidate per episode.
-8. Record actual post-state, independent evidence, and `generator_score=null` in S8. Promotion still requires approval and the normal registration gate; sidecar-only evidence cannot release.
+8. Record actual post-state, independent evidence, and `generator_score=null` in S8. Promotion still requires verifiable operator or standing-policy approval and the normal registration gate; sidecar-only evidence cannot release. Automatic settlement/release additionally requires a standing mandate for that exact capability/version and evaluation policy.
 
 ## Fixture sequence
 
@@ -233,6 +233,46 @@ Before PR05, run all existing OBS-P/OBS-D checks plus STEP, POL, RET, MERGE, DEL
 - Do not inject unverified persistent candidates, hidden audit candidates, raw personal payloads, or cross-namespace/principal memories into actor guidance.
 - Do not treat compatible execution as validation of a distinct implementation or policy, or propagate support as independent corroboration.
 
+## Delegated learning automation (0.6.0)
+
+PR04A owns standing-policy evaluation for learning transitions. Validated non-personal observation and candidate generation are automatic by default. Compatible low-risk candidates may receive host-issued `policy_auto` approval, enter probation, execute through Planner/Decision Gate, settle, and reach active release without repeated prompts only when the standing mandate explicitly permits each transition for the exact candidate/package/scope.
+
+New executable code, new implementation families, expanded namespace/principal/effects/budgets, sensitive data without prior consent, material package/policy changes, and unresolved conflicts use bounded operator escalation. Prompts never create authority. Revocation and safety demotion may be automatic.
+
+Automatic settlement requires independent non-source native evidence, historical verdict uniqueness, expected-effect/invariant checks, and a settlement/release mandate for the exact capability/version. Expired or revoked policies, source-episode execution, duplicate verdicts, and stale hashes fail closed. Each automatic decision records policy version, actor, exact scope, and idempotent evidence lineage.
+
+Declarative learning remains separate: validated observations may automatically produce FactCandidates and enter S6/ν-gate under a declarative-admission policy. Static documents need not become canonical facts; no procedural approval, Option/Model probation, STOMP settlement, or `active_release` is used. PR04B supplies declarative-admission and delegated-authority fixtures plus held-out evidence for both automatic and escalated paths.
+
+Run DEL-01–06 from `concrete-learning-tests.md`. Preserve existing learning states, Schema 14, Planner decisions, tool families, R4, and all source/privacy/evidence boundaries.
+
+## Simplified Option-flow learning and evaluation (0.7.0)
+
+The learned bundle remains `subtask + Option + Model + package_ref`. Do not add `proposed_planner`, change Schema 14, generate Planner assets, or create a separate toolchain store.
+
+### PR04A — flow candidates and dynamic planning
+
+- Propose concrete Option candidates whose immutable packages contain reusable flows derived from compatible real trajectories. Registration continues exclusively through PR02A (#3)'s generic approval/package/mandate/registration APIs.
+- Preserve complete child bundle references and exact versions, schema/action compatibility, parameter bindings, branch conditions, effects, budgets, and normalized package hashes. Missing implementation or binding evidence remains unknown/insufficient.
+- Keep the dynamic task Planner outside the learned bundle. Memory-aware selection uses current declarative context and deterministic `planner_options`; actual Planner decisions become execution evidence consumed by PR04B.
+- Material flow, child bundle, implementation, or Model changes require a new Option version or scoped reevaluation. A dynamic Planner change is a new evaluation environment and does not automatically create an Option version.
+- Only reviewed, independently evaluated fixed flows become reusable Option packages. Run-specific dynamic plans remain in Planner events; no arbitrary Planner generation, unbounded recursion, or abstract Skill generation is allowed.
+
+### PR04B — S8 composition evidence
+
+- Extend learning/held-out packages with Option flow hashes, complete child bundle/version references, parent/child STOMP runs, normalized errors, parameter mappings, branches, retries, and recovery evidence.
+- Record Planner ID, instructions/inference versions, actual host/model information, context/options hashes, decisions, and outcomes without hidden chain-of-thought or planner-derived authority.
+- Parent and child Models produce independent verdicts. Child success never independently confirms the parent; the parent requires its own expected-effect evaluation on disjoint native episodes with source exclusion and verdict uniqueness.
+- Dynamic Planner changes are evaluation-environment changes, not automatic Option versions. Flow/package/child/Model material changes trigger scoped reevaluation.
+
+### Additional self-tests
+
+- **LRN-09:** a flow candidate contains complete child bundle/version bindings and registers only through #3; missing bindings cannot produce a candidate.
+- **LRN-10:** dynamic Planner decisions and Option implementation failures remain distinguishable, and Planner output confers no authority or self-certification.
+- **LRN-11:** parent and child verdicts remain independent, and gamma/delta provide disjoint native evaluation of the exact parent flow version.
+- **LRN-12:** flow/package/child/Model material changes invalidate or reevaluate the affected version; Planner-only changes do not automatically create an Option version.
+
+Run these with FLOW-01–08 from `procedural-options-tests.md`. No implementation or acceptance claim is made by this planning increment.
+
 ## Change log
 
 - **0.1.0 (2026-11-21):** Initial specification. Test iteration 0; no acceptance claim. Refine only through `iterative-testing.md` with classified results and linked evidence.
@@ -240,3 +280,6 @@ Before PR05, run all existing OBS-P/OBS-D checks plus STEP, POL, RET, MERGE, DEL
 - **0.3.0 (2026-11-23):** Generalized preferences into unified observation-driven declarative learning with proactive bounded prompts, consent/identity rules, mixed candidate handling, and distinct admission gates. No implementation or acceptance claim.
 - **0.4.0 (2026-11-24):** Made concrete verified trajectories and implementation reuse the primary learning path, with runtime-candidate-verified guidance, source exclusion, native evaluation, and abstract procedural generation deferred to Stage B.
 - **0.5.0 (2026-11-24):** Added unified Decision-Gated NL/implementation Options, deterministic procedural retrieval, prequential fan-out auditing, delayed evidence, and scoped Horn/provenance propagation.
+
+- **0.6.0 (delegated-authority refinement):** Assigned standing-policy evaluation for automatic low-risk candidate approval, probation execution, settlement, and release, plus exception-only prompts and automatic declarative admission through S6/ν-gate. Added DEL-01–06 and independent-evidence requirements. No implementation or acceptance claim.
+- **0.7.0 (2026-12-24):** Added implementation-backed Option flow candidates, dynamic Planner decisions as execution evidence, S8 parent/child composition lineage and independent verdicts, and LRN-09–12. Kept `subtask + Option + Model` bundles and Schema 14 unchanged. No implementation or acceptance claim.

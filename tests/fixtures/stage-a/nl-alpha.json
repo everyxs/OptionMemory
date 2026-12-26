@@ -1,0 +1,188 @@
+{
+  "fixture_id": "nl-alpha",
+  "description": "Synthetic. Trajectory-level natural-language policy episode alpha; not an abstract Skill.",
+  "input": {
+    "source_kind": "trajectory",
+    "source_ref": "trajectory://fixture/nl-alpha",
+    "snapshot_ref": null,
+    "connector_version": "fixture-v0.1",
+    "namespace": "fixture-project",
+    "task_signature": {
+      "goal": "Resolve incomplete Markdown note lineage",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "note_ref"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "decision"
+        ]
+      },
+      "applicable_scope": {
+        "project": "example",
+        "allowed_effects": [
+          "planner_ask_only"
+        ]
+      },
+      "premise_ids": []
+    },
+    "evidence_mode": "sidecar",
+    "observed_at": 1764000000,
+    "payload": {
+      "observation_kind": "outcome",
+      "actor": "external",
+      "source_event_id": "evt_nl_alpha",
+      "principal_id": null,
+      "personal": false,
+      "consent": "not_required",
+      "pattern": {
+        "kind": "policy_trajectory",
+        "scope": "project:example",
+        "value": {
+          "episode_id": "ep_nl_alpha",
+          "pi_type": "natural_language",
+          "pi_ref": "policy-note-lineage@v1",
+          "policy_ref": {
+            "policy_id": "policy-note-lineage",
+            "version": "0.1.0",
+            "normalized_policy_hash": "3be5b9554acc9b315a0db13d34c205c3d8df98fd333b551a1bf5957b71e2d612"
+          },
+          "arguments": {
+            "note_ref": "fixture://notes/nl-alpha"
+          },
+          "pre_state": {
+            "lineage_complete": false
+          },
+          "post_state": null,
+          "output": {
+            "decision": "ask",
+            "direct_tool_call": false
+          },
+          "outcome": "success",
+          "verification": {
+            "verifier_id": "fixture-verifier",
+            "verdict": "accepted"
+          }
+        }
+      },
+      "influenced_by_fact_ids": []
+    },
+    "payload_ref": null
+  },
+  "policy_package": {
+    "schema_version": "trajectory-policy-v0.1",
+    "policy_id": "policy-note-lineage",
+    "version": "0.1.0",
+    "condition": "Markdown note lineage is incomplete",
+    "policy_text": "Ask for the missing source reference before projecting the note.",
+    "trajectory_scope": {
+      "namespace": "fixture-project",
+      "principal_id": null,
+      "task_signature": {
+        "goal": "Resolve incomplete Markdown note lineage",
+        "input_schema": {
+          "type": "object",
+          "required": [
+            "note_ref"
+          ]
+        },
+        "output_schema": {
+          "type": "object",
+          "required": [
+            "decision"
+          ]
+        },
+        "applicable_scope": {
+          "project": "example",
+          "allowed_effects": [
+            "planner_ask_only"
+          ]
+        },
+        "premise_ids": []
+      },
+      "episode_pattern": "markdown_lineage_*",
+      "proximity": [
+        "ep_nl_alpha",
+        "ep_nl_beta"
+      ]
+    },
+    "compatible_actions": [
+      {
+        "pi_type": "natural_language",
+        "pi_ref": "policy-note-lineage@v1",
+        "action_type": "ask"
+      }
+    ],
+    "declared_effects": [
+      "planner_ask_only"
+    ],
+    "expected_effects": [
+      {
+        "field": "decision",
+        "op": "eq",
+        "value": "ask"
+      }
+    ],
+    "failure_evidence": [
+      {
+        "field": "direct_tool_call",
+        "op": "eq",
+        "value": true
+      }
+    ],
+    "source_episode_ids": [
+      "ep_nl_alpha",
+      "ep_nl_beta"
+    ],
+    "parent_policy_refs": [],
+    "provenance": {
+      "generator_ref": null,
+      "validator_version": "fixture-validator-v0.1",
+      "merge_rule_version": null,
+      "normalized_policy_hash": "3be5b9554acc9b315a0db13d34c205c3d8df98fd333b551a1bf5957b71e2d612"
+    }
+  },
+  "proposed_bundle": {
+    "candidate_kind": "trajectory_policy",
+    "package_ref": "pkg://policy-note-lineage@0.1.0",
+    "proposed_subtask": {
+      "subtask_id": "sub_note_lineage"
+    },
+    "proposed_option": {
+      "option_id": "opt_note_lineage_nl",
+      "pi_type": "natural_language",
+      "pi_ref": "policy-note-lineage@v1",
+      "subtask_binding": "sub_note_lineage",
+      "model_binding": "model_note_lineage_nl"
+    },
+    "proposed_model": {
+      "model_id": "model_note_lineage_nl",
+      "option_id": "opt_note_lineage_nl"
+    }
+  },
+  "expected": {
+    "persist": true,
+    "classification": {
+      "classification": "procedural",
+      "classifier_version": "observation-classifier-contract-v0.1",
+      "status": "classified",
+      "source_refs": [
+        "trajectory://fixture/nl-alpha"
+      ],
+      "components": [
+        {
+          "lane": "procedural",
+          "candidate_type": "s1_candidate",
+          "admission_gate": "s1_registration",
+          "source_refs": [
+            "trajectory://fixture/nl-alpha"
+          ]
+        }
+      ],
+      "unmapped": []
+    }
+  }
+}

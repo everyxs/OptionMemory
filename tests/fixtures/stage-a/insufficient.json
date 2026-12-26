@@ -1,0 +1,56 @@
+{
+  "fixture_id": "insufficient",
+  "description": "Synthetic. Plausible procedure without pi_ref or outcome.",
+  "input": {
+    "source_kind": "trajectory",
+    "source_ref": "trajectory://fixture/insufficient",
+    "snapshot_ref": null,
+    "connector_version": "fixture-v0.1",
+    "namespace": "fixture-project",
+    "task_signature": null,
+    "evidence_mode": "sidecar",
+    "observed_at": 1764000000,
+    "payload": {
+      "observation_kind": "outcome",
+      "actor": "external",
+      "source_event_id": "evt_insufficient",
+      "principal_id": null,
+      "personal": false,
+      "consent": "not_required",
+      "pattern": {
+        "kind": "concrete_trajectory",
+        "scope": "project:example",
+        "value": {
+          "episode_id": "ep_insufficient",
+          "pi_ref": null,
+          "implementation_version": "v1",
+          "arguments": {
+            "note_ref": "fixture://notes/insufficient"
+          },
+          "pre_state": {
+            "source_hash": "sha-insufficient"
+          },
+          "post_state": null,
+          "output": null,
+          "outcome": null,
+          "verification": null
+        }
+      },
+      "influenced_by_fact_ids": []
+    },
+    "payload_ref": null
+  },
+  "expected": {
+    "persist": true,
+    "classification": {
+      "classification": "insufficient",
+      "classifier_version": "observation-classifier-contract-v0.1",
+      "status": "need_more_evidence",
+      "source_refs": [
+        "trajectory://fixture/insufficient"
+      ],
+      "components": [],
+      "unmapped": []
+    }
+  }
+}

@@ -3,7 +3,7 @@ lang: en
 canonical: devNotes/stage-a/pr02-lifecycle.md
 translation_status: reviewed
 owner: Line 1
-spec_version: 0.5.0
+spec_version: 0.6.0
 status: in_iteration
 change_control: Follow iterative-testing.md
 source_commit: ec6e40c
@@ -174,9 +174,21 @@ Additional author self-tests:
 - Do not accept generated prose as lifecycle evidence.
 - Do not merge before migration/rollback, negative suite, and lifecycle acceptance pass.
 
+## Delegated authority and lifecycle hardening (0.6.0)
+
+`approveProceduralCandidate` accepts only resolvable operator or `policy_auto` evidence. A standing mandate may approve compatible low-risk candidates without repeated prompts, but new executable code, expanded scope/effects/budgets, missing consent, material changes, and unresolved conflicts require operator escalation. PR02A implements evidence validation and lifecycle boundaries; PR04A owns the standing-policy learning automation engine.
+
+Registration validates exact trajectory namespace, principal, task signature, compatible action, and `pi_ref`. Missing context fails closed where required. Probation execution remains Planner-authorized through Decision Gate and existing STOMP records.
+
+Settlement derives source episodes from immutable evidence where available, binds evaluation episodes to native STOMP evidence, and checks historical `verdict_key` values before accepting another conclusive result. Optional caller context may add exclusions but is not the sole authority. Automatic settlement/release additionally requires a standing mandate for the exact capability/version and valid independent non-source native evidence.
+
+Implement DEL-02–06 from `concrete-learning-tests.md`: valid delegated approval/registration, escalation, automatic evaluation/release when authorized, material-change invalidation, and safe automatic demotion/replay. Preserve unknown values as null/uncalibrated and keep unified `planner_options` retrieval in PR04A.
+
 ## Change log
 
 - **0.1.0 (2026-11-21):** Initial specification. Test iteration 0; no acceptance claim. Refine only through `iterative-testing.md` with classified results and linked evidence.
 - **0.3.0 (2026-11-23):** Added LIFE-09–13 for unified observation prompts, mixed candidates, prompt-safe approval/registration, and read-side status boundaries. Existing lifecycle requirements are unchanged.
 - **0.4.0 (2026-11-24):** Added LIFE-14–15 for concrete implementation reuse, lineage preservation, mismatch/rejection handling, and no duplicate-asset behavior. Abstract procedural generation moved to Stage B.
 - **0.5.0 (2026-11-24):** Added unified NL/implementation Option lifecycle, controlled fulfillment, immutable policy merges, LIFE-16–20, and scoped Horn/provenance propagation.
+
+- **0.6.0 (delegated-authority refinement):** Added operator and standing-policy approval, complete trajectory scope, authoritative settlement independence/verdict uniqueness, automatic low-risk transitions, and DEL-02–06. Clarified PR04A ownership of learning automation and unified `planner_options`. No implementation or acceptance claim.

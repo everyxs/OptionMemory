@@ -1,0 +1,49 @@
+{
+  "fixture_id": "gamma-heldout",
+  "description": "Synthetic held-out episode definition. Not executed: results stay null until an approved native run.",
+  "episode": {
+    "episode_id": "ep_gamma",
+    "evidence_ref": "episode://fixture/gamma",
+    "required_evidence_mode": "real",
+    "pi_ref": "markdown-note@v1",
+    "implementation_version": "v1",
+    "arguments": {
+      "note_ref": "fixture://notes/gamma"
+    },
+    "task_signature": {
+      "goal": "Read the declared value from a Markdown note",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "note_ref"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "value"
+        ]
+      },
+      "applicable_scope": {
+        "project": "example",
+        "allowed_effects": [
+          "memory_projection_read"
+        ]
+      },
+      "premise_ids": []
+    },
+    "expected_effects": [
+      {
+        "field": "output.value",
+        "op": "eq",
+        "value": "C"
+      }
+    ],
+    "execution": {
+      "status": "not_executed",
+      "option_event_id": null,
+      "actual_post_state": null,
+      "outcome": null
+    }
+  }
+}

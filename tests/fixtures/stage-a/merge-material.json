@@ -1,0 +1,92 @@
+{
+  "fixture_id": "merge-material",
+  "description": "Synthetic. Adds a declared effect, so earlier support must not carry over.",
+  "policy_package": {
+    "schema_version": "trajectory-policy-v0.1",
+    "policy_id": "policy-merge-a",
+    "version": "0.3.0",
+    "condition": "Markdown note lineage is incomplete",
+    "policy_text": "Ask for the missing source reference before projecting the note.",
+    "trajectory_scope": {
+      "namespace": "fixture-project",
+      "principal_id": null,
+      "task_signature": {
+        "goal": "Resolve incomplete Markdown note lineage",
+        "input_schema": {
+          "type": "object",
+          "required": [
+            "note_ref"
+          ]
+        },
+        "output_schema": {
+          "type": "object",
+          "required": [
+            "decision"
+          ]
+        },
+        "applicable_scope": {
+          "project": "example",
+          "allowed_effects": [
+            "planner_ask_only"
+          ]
+        },
+        "premise_ids": []
+      },
+      "episode_pattern": "markdown_lineage_*",
+      "proximity": [
+        "ep_merge_a",
+        "ep_merge_b",
+        "ep_merge_shared"
+      ]
+    },
+    "compatible_actions": [
+      {
+        "pi_type": "natural_language",
+        "pi_ref": "policy-note-lineage@v1",
+        "action_type": "ask"
+      }
+    ],
+    "declared_effects": [
+      "planner_ask_only",
+      "memory_projection_read"
+    ],
+    "expected_effects": [
+      {
+        "field": "decision",
+        "op": "eq",
+        "value": "ask"
+      }
+    ],
+    "failure_evidence": [
+      {
+        "field": "direct_tool_call",
+        "op": "eq",
+        "value": true
+      }
+    ],
+    "source_episode_ids": [
+      "ep_merge_a",
+      "ep_merge_b",
+      "ep_merge_shared"
+    ],
+    "parent_policy_refs": [
+      {
+        "policy_id": "policy-merge-a",
+        "version": "0.2.0"
+      }
+    ],
+    "provenance": {
+      "generator_ref": null,
+      "validator_version": "fixture-validator-v0.1",
+      "merge_rule_version": "fixture-merge-v0.1",
+      "normalized_policy_hash": "fdf288f3065a2b81737c2bc660b691f47f893bc22d3c3ef300906d596fd90a2d"
+    }
+  },
+  "expected": {
+    "material_changes": [
+      "declared_effects"
+    ],
+    "requires_reevaluation": true,
+    "inherited_supporting_verdicts": 0
+  }
+}

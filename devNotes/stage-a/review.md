@@ -142,6 +142,33 @@ Post-merge, record `main` build/tests, both acceptance pass tokens, actual obser
 
 At the full W16 gate, re-run observation correction, restart, retention/erasure, and lineage acceptance after Markdown-lineage and remote-connector work. Imported remote evidence must preserve source authority and evidence mode and cannot silently become native user confirmation.
 
+## Delegated-authority review checkpoint (0.6.0)
+
+Review operator and `policy_auto` evidence as two valid approval forms. Do not require a user prompt for every candidate, and do not accept an opaque approval string or LLM approval claim. Require standing-mandate issuer/version, exact candidate/package/scope binding, transition permissions, expiry/revocation state, and idempotent host evidence.
+
+Independently reproduce DEL-01–06 from `concrete-learning-tests.md` on isolated Mem/RocksDB and required real hosts:
+
+- DEL-01 automatic declarative admission through S6/ν-gate with no Option/Model or `active_release`.
+- DEL-02 automatic low-risk procedural approval/registration and operator approval parity.
+- DEL-03 escalation for new code, expanded scope/effects/budgets, missing consent, material changes, and invalid policies.
+- DEL-04 automatic probation execution and settlement/release with independent non-source native evidence and historical verdict uniqueness.
+- DEL-05 material-change invalidation of prior automatic authority.
+- DEL-06 automatic safety demotion and duplicate-free restart/replay.
+
+Record standing policy ID/version, approval decision ID, candidate/package/scope hashes, execution/evaluation/verdict IDs, settlement/release IDs, and prompt IDs where escalation occurs. A no-prompt success path must include verifiable standing-mandate evidence. Any unauthorized automatic registration/publication, source-episode settlement, duplicate conclusive verdict, missing consent, or synthesized unknown measurement blocks merge.
+
+PR02A verifies lifecycle boundaries and evidence shape; PR03A resolves real host approval and execution permissions; PR04A owns learning automation; PR05A/B proves no-prompt and escalation behavior. Declarative automatic admission remains a separate Line 2 S6/ν-gate contract with existing revision authority.
+
+## Simplified Option-flow and W16 checkpoints (0.7.0)
+
+Before merging PR03/PR04 flow work, review `docs/lifecycle-learning-adr.md` §9A and FLOW-01–08/DS-21–26. Confirm reusable flows live only in immutable implementation-backed Option packages, dynamic Planners remain outside learned bundles, OptionExecutor owns flow semantics and pending/resume, and Scheduler has no flow-interpretation or recovery-policy role.
+
+- **PR03/PR04 contract gate:** complete child bundle/version bindings, nested STOMP decisions, normalized errors, persisted retry counts, parent/child independent verdicts, and no Chain asset, Planner candidate column, second executor, or plan-template activation.
+- **W15 gate:** after #7/#8 merge, #9 and #10 may proceed in parallel. Independently reproduce fixed flow plus one branch, root waiting/resume, bounded argument/tool/permission recovery, fixed-flow zero LLM, real dynamic Planner evidence, gamma/delta evaluation, and restart/replay on isolated RocksDB and real hosts.
+- **W16 gate (#21):** after #9 and #10 close, independently verify Markdown lineage, the generic remote read-only connector, remote sidecar authority, correction/retention/erasure, flow and Planner evidence, and the full regression. Record domain-owner Stage A exit approval and post-merge `main` results.
+
+Zero2X-specific adapters and views are post-Stage-A integrations and are not evidence for these core gates.
+
 ## Sprint acceptance sign-off template
 
 ```text
@@ -158,6 +185,7 @@ PR04A: <link, merge SHA, reviewer, date>
 PR04B: <link, merge SHA, reviewer, date>
 PR05A: <link, merge SHA, reviewer, date>
 PR05B: <link, merge SHA, reviewer, date>
+PR05C (#21): <link, merge SHA, reviewer, date>
 
 Line 1 self-test package: <commands, results, evidence links>
 Line 2 self-test package: <commands, results, evidence links>
@@ -170,7 +198,10 @@ Lifecycle acceptance: <evidence link>
 Passive-learning acceptance: <evidence link>
 Unified-observation acceptance: <OBS-A/OBS-E evidence, observation/fact/candidate/prompt/hash IDs>
 Unified-option acceptance: <POL/RET/MERGE/DELAY/HORN/WHY/AUDIT/PROP/GATE-NL evidence, native code/NL execution, fan-out and propagation IDs>
+Option-flow acceptance: <FLOW-01–08/DS-21–26 evidence, flow/package hashes, parent/child STOMP and Planner-decision IDs, recovery and independent verdicts>
+W16 final exit: <Markdown lineage, remote source/snapshot/envelope IDs, correction/retention/replay, domain-owner approval>
 Migration/rollback: <evidence link>
+Delegated authority: <DEL-01–06 evidence, standing policy/approval IDs, no-prompt and escalation paths>
 Real-host evidence: <OpenCode/DSH links>
 Negative/security checks: <result>
 Post-merge main verification: <merge SHA and result>

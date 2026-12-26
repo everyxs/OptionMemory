@@ -3,7 +3,7 @@ lang: en
 canonical: devNotes/stage-a/concrete-learning-tests.md
 translation_status: reviewed
 owner: Line 1 (Planner/runtime/acceptance) and Line 2 (evidence/classification/lineage)
-spec_version: 0.5.0
+spec_version: 0.6.0
 status: in_iteration
 change_control: Follow iterative-testing.md
 source_commit: ec6e40c
@@ -215,7 +215,22 @@ All existing concrete-reuse, native-evaluation, privacy, and authority cases rem
 - NL Decision Gate or fulfillment-handler bypass, direct tool invocation from NL output, unsupported fan-out/propagation, or arbitrary Horn-rule activation.
 - Changed historical IDs, R4, tool counts, or the 97-record boundary.
 
+## Delegated authority scenarios (0.6.0)
+
+The following shared scenarios apply to implementation-backed and trajectory-policy Options and to declarative knowledge where indicated. They change no existing LIFE, OBS, POL, RET, MERGE, AUDIT, HORN, WHY, PROP, or GATE-NL requirement.
+
+- **DEL-01 — automatic declarative admission:** an authorized non-personal observation creates a FactCandidate and an ordinary fact through S6/ν-gate under a valid declarative-admission policy without a prompt. Source/J/revision lineage is intact; no Option/Model or `active_release` is created. Static documents may remain projections.
+- **DEL-02 — automatic procedural approval/registration:** a compatible concrete or NL candidate reusing a trusted implementation or bounded policy package receives `policy_auto` approval and registers once under an exact standing mandate. Operator approval also works. Replay returns reused with no duplicate approval, candidate, or asset.
+- **DEL-03 — required escalation:** new executable code, a new implementation family, expanded namespace/principal/effects/budgets, missing consent, unresolved conflict, and expired/revoked/wrong-scope policies block automatic approval. Only a bounded operator prompt may resolve the applicable case; raw prompt text and LLM approval claims confer no authority.
+- **DEL-04 — automatic execution and settlement:** a valid execution mandate permits probation STOMP execution, and a valid settlement/release mandate plus disjoint non-source native evidence permits settlement/release without a prompt. Source-episode execution and cross-run duplicate verdicts remain blocked.
+- **DEL-05 — material-change invalidation:** package, policy, task-signature, namespace/principal, effect, or budget changes invalidate prior automatic authority and require the applicable new approval/evaluation. Stale hashes and old-policy automatic release are blocked.
+- **DEL-06 — safety and replay:** contradiction can automatically demote/revoke through existing APIs. Expired/revoked policies fail closed, and restart/replay creates no duplicate approval, execution, verdict, release, revision, or prompt.
+
+Fixtures include operator and `policy_auto` evidence, valid/expired/revoked/wrong-scope standing mandates, trusted implementation reuse, new code, bounded NL policies, declarative-admission policies, personal/consent cases, material changes, disjoint held-out episodes, and duplicate verdicts. Unknown values remain null/uncalibrated. Record actual policy/approval/candidate/execution/evaluation/verdict/release/prompt IDs without raw sensitive payloads.
+
 ## Change log
 
 - **0.4.0 (2026-11-24):** Added concrete verified-trajectory-first testing, shared sidecar/semantic ingestion, runtime-candidate-verified checks, source-episode exclusion, expected-effect evaluation, implementation reuse, and a prohibition on Stage A abstract-skill generation. Test iteration 0; no implementation or acceptance claim.
 - **0.5.0 (2026-11-24):** Linked the unified NL/implementation Option, prequential fan-out, retrieval, merge/provenance, and propagation companion suite while retaining every concrete-reuse requirement. Test iteration 0; no implementation or acceptance claim.
+
+- **0.6.0 (delegated-authority refinement):** Added shared DEL-01–06 scenarios for automatic declarative admission, delegated procedural approval/registration, escalation, automatic evaluation/settlement, material-change invalidation, and safe demotion/replay. No implementation or acceptance claim.

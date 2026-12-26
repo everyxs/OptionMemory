@@ -1,0 +1,99 @@
+{
+  "fixture_id": "fanout",
+  "description": "Synthetic. One parser execution tested against four hidden candidates. The execution record is illustrative, not native evidence.",
+  "evaluation_episode_id": "ep_fanout",
+  "source_episode_ids": [
+    "ep_alpha",
+    "ep_beta"
+  ],
+  "evidence_mode": "simulated",
+  "compatibility_version": "fixture-compat-v0.1",
+  "selected": {
+    "option_id": "opt_markdown_note_v1",
+    "option_event_id": "option_event_fixture_fanout",
+    "pi_ref": "markdown-note@v1",
+    "implementation_version": "v1"
+  },
+  "observed": {
+    "lineage_complete": true,
+    "source_mutated": false
+  },
+  "candidates": [
+    {
+      "candidate_id": "cand_lineage",
+      "candidate_version": "v1",
+      "compatible_pi_ref": "markdown-note@v1",
+      "expected_effects": [
+        {
+          "field": "lineage_complete",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "failure_evidence": [],
+      "expected": {
+        "eligible": true,
+        "status": "supporting",
+        "provenance_refs": [
+          "option_event_fixture_fanout"
+        ]
+      }
+    },
+    {
+      "candidate_id": "cand_mutation",
+      "candidate_version": "v1",
+      "compatible_pi_ref": "markdown-note@v1",
+      "expected_effects": [
+        {
+          "field": "source_mutated",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "failure_evidence": [],
+      "expected": {
+        "eligible": true,
+        "status": "contradictory",
+        "provenance_refs": [
+          "option_event_fixture_fanout"
+        ]
+      }
+    },
+    {
+      "candidate_id": "cand_acceptance",
+      "candidate_version": "v1",
+      "compatible_pi_ref": "markdown-note@v1",
+      "expected_effects": [
+        {
+          "field": "user_accepted",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "failure_evidence": [],
+      "expected": {
+        "eligible": true,
+        "status": "unresolved",
+        "provenance_refs": []
+      }
+    },
+    {
+      "candidate_id": "cand_parser_v2",
+      "candidate_version": "v1",
+      "compatible_pi_ref": "markdown-note@v2",
+      "expected_effects": [
+        {
+          "field": "lineage_complete",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "failure_evidence": [],
+      "expected": {
+        "eligible": false,
+        "status": null,
+        "provenance_refs": []
+      }
+    }
+  ]
+}

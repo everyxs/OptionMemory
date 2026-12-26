@@ -1,0 +1,169 @@
+{
+  "fixture_id": "merge-a",
+  "description": "Synthetic. Policy A, plus the immutable version expected from merging A and B.",
+  "policy_package": {
+    "schema_version": "trajectory-policy-v0.1",
+    "policy_id": "policy-merge-a",
+    "version": "0.1.0",
+    "condition": "Markdown note lineage is incomplete",
+    "policy_text": "Ask for the missing source reference before projecting the note.",
+    "trajectory_scope": {
+      "namespace": "fixture-project",
+      "principal_id": null,
+      "task_signature": {
+        "goal": "Resolve incomplete Markdown note lineage",
+        "input_schema": {
+          "type": "object",
+          "required": [
+            "note_ref"
+          ]
+        },
+        "output_schema": {
+          "type": "object",
+          "required": [
+            "decision"
+          ]
+        },
+        "applicable_scope": {
+          "project": "example",
+          "allowed_effects": [
+            "planner_ask_only"
+          ]
+        },
+        "premise_ids": []
+      },
+      "episode_pattern": "markdown_lineage_*",
+      "proximity": [
+        "ep_merge_shared",
+        "ep_merge_a"
+      ]
+    },
+    "compatible_actions": [
+      {
+        "pi_type": "natural_language",
+        "pi_ref": "policy-note-lineage@v1",
+        "action_type": "ask"
+      }
+    ],
+    "declared_effects": [
+      "planner_ask_only"
+    ],
+    "expected_effects": [
+      {
+        "field": "decision",
+        "op": "eq",
+        "value": "ask"
+      }
+    ],
+    "failure_evidence": [
+      {
+        "field": "direct_tool_call",
+        "op": "eq",
+        "value": true
+      }
+    ],
+    "source_episode_ids": [
+      "ep_merge_shared",
+      "ep_merge_a"
+    ],
+    "parent_policy_refs": [],
+    "provenance": {
+      "generator_ref": null,
+      "validator_version": "fixture-validator-v0.1",
+      "merge_rule_version": null,
+      "normalized_policy_hash": "39fb1d0e14175aa21a930cd26e94290e3682daf41eb5b0c3db47fd89137167f1"
+    }
+  },
+  "expected": {
+    "merged_package": {
+      "schema_version": "trajectory-policy-v0.1",
+      "policy_id": "policy-merge-a",
+      "version": "0.2.0",
+      "condition": "Markdown note lineage is incomplete",
+      "policy_text": "Ask for the missing source reference before projecting the note.",
+      "trajectory_scope": {
+        "namespace": "fixture-project",
+        "principal_id": null,
+        "task_signature": {
+          "goal": "Resolve incomplete Markdown note lineage",
+          "input_schema": {
+            "type": "object",
+            "required": [
+              "note_ref"
+            ]
+          },
+          "output_schema": {
+            "type": "object",
+            "required": [
+              "decision"
+            ]
+          },
+          "applicable_scope": {
+            "project": "example",
+            "allowed_effects": [
+              "planner_ask_only"
+            ]
+          },
+          "premise_ids": []
+        },
+        "episode_pattern": "markdown_lineage_*",
+        "proximity": [
+          "ep_merge_a",
+          "ep_merge_b",
+          "ep_merge_shared"
+        ]
+      },
+      "compatible_actions": [
+        {
+          "pi_type": "natural_language",
+          "pi_ref": "policy-note-lineage@v1",
+          "action_type": "ask"
+        }
+      ],
+      "declared_effects": [
+        "planner_ask_only"
+      ],
+      "expected_effects": [
+        {
+          "field": "decision",
+          "op": "eq",
+          "value": "ask"
+        }
+      ],
+      "failure_evidence": [
+        {
+          "field": "direct_tool_call",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "source_episode_ids": [
+        "ep_merge_a",
+        "ep_merge_b",
+        "ep_merge_shared"
+      ],
+      "parent_policy_refs": [
+        {
+          "policy_id": "policy-merge-a",
+          "version": "0.1.0"
+        },
+        {
+          "policy_id": "policy-merge-b",
+          "version": "0.1.0"
+        }
+      ],
+      "provenance": {
+        "generator_ref": null,
+        "validator_version": "fixture-validator-v0.1",
+        "merge_rule_version": "fixture-merge-v0.1",
+        "normalized_policy_hash": "971a6a29ac1f0abfca742ac16cb989b29c535e1d2c92dddacb355ae762f01e47"
+      }
+    },
+    "independent_source_episode_ids": [
+      "ep_merge_a",
+      "ep_merge_b",
+      "ep_merge_shared"
+    ],
+    "inherited_supporting_verdicts": 0
+  }
+}

@@ -3,7 +3,7 @@ lang: en
 canonical: devNotes/stage-a/pr01-contracts.md
 translation_status: reviewed
 owner: Line 1 (ADR/schema/migration) and Line 2 (S6/S7/S8 evidence contracts)
-spec_version: 0.5.0
+spec_version: 0.6.4
 status: in_iteration
 change_control: Follow iterative-testing.md
 source_commit: ec6e40c
@@ -75,14 +75,14 @@ Allowed values:
 - `status`: `proposed | approved | registered | rejected | evaluating | dormant`.
 - `evidence_mode`: `real | simulated | sidecar`.
 - `package_hash`: always `null` until registration computes and verifies the immutable implementation or policy-package hash.
-- `approval_ref`: `null` until explicit approval.
+- `approval_ref`: `null` until verifiable operator or standing-policy approval.
 
 ## TypeScript contracts
 
 Create these types in `src/datastore/evidence-envelope.ts`:
 
 ```ts
-import type { EvidenceMode } from "../memory/planner";
+import type { EvidenceMode } from "../runtime/learning-contracts";
 
 export type SourceKind = "markdown" | "skill" | "csv" | "jsonl" | "trajectory";
 
@@ -399,6 +399,16 @@ The lifecycle/learning ADR must additionally resolve:
 - Do not mark later acceptance scripts as passing.
 - Stop and request domain review if registration or evidence models must change.
 
+## Delegated authority and evidence contracts (0.6.0)
+
+Define a versioned standing mandate as an operator-authorized host policy with issuer, policy version, namespace, principal, task family, implementation/policy family, effects, budgets, permitted automatic transitions, expiry, and revocation state. `approval_ref` resolves to either an `operator` or `policy_auto` approval bound to actor, candidate/version, package hash, exact scope, and policy version. Raw prompt text and LLM output are not authority.
+
+ApprovalEvidence and standing-mandate records are validation/read contracts over existing host evidence, not new approval relations. S7 carries sanitized references and versions without deciding approval. Line 1 owns authority verification; Line 2 owns evidence transport and fixtures. No Schema 15, combined admission gate, or parallel approval/audit/release store is added.
+
+Declarative automatic admission uses a declarative-admission policy and FactCandidate → S6/ν-gate → facts + J/≺ with existing revision authority. It does not use procedural approval, Option/Model probation, STOMP settlement, or `active_release`. Static documents may remain DocumentProjections without becoming canonical facts. Automatic procedural settlement/release requires a standing mandate for that exact capability/version and valid independent non-source native evidence. New code, expanded scope/effects/budgets, missing consent, material changes, and unresolved conflicts escalate to an operator.
+
+Unknown numeric confidence, probability, state, reward, and cost remain null/uncalibrated. If a legacy numeric Model field cannot express that state, record a reviewed compatibility follow-up rather than inventing a measurement.
+
 ## Change log
 
 - **0.1.0 (2026-11-21):** Initial specification. Test iteration 0; no acceptance claim. Refine only through `iterative-testing.md` with classified results and linked evidence.
@@ -406,3 +416,9 @@ The lifecycle/learning ADR must additionally resolve:
 - **0.3.0 (2026-11-23):** Generalized preferences into unified observation-driven declarative learning with authorized passive intake, deterministic mixed-pattern classification, stable personal identity, bounded proactive prompts, and distinct ν-gate/registration authority. No implementation or acceptance claim.
 - **0.4.0 (2026-11-24):** Added concrete verified-trajectory-first contracts, shared sidecar/semantic ingestion, runtime-candidate-verified hierarchy, expected-effect evaluation, implementation reuse, and Stage B-only abstract procedural generation. No implementation or acceptance claim.
 - **0.5.0 (2026-11-24):** Added unified Decision-Gated NL/implementation Option bundles, immutable trajectory-policy packages, prequential fan-out audit/verdict identities, deterministic retrieval, and fixed Horn/why-provenance propagation contracts. No implementation or acceptance claim.
+
+- **0.6.0 (delegated-authority refinement):** Added standing-mandate and operator/`policy_auto` evidence contracts, transition-specific automatic/escalated behavior, declarative-admission delegation, and legacy unknown-value compatibility requirements. No new approval relation, Schema 15, implementation, or acceptance claim.
+- **0.6.1 (2026-12-20, PR01B, test iteration 2):** Clarification only; pending experienced review. Spec ambiguity: `src/memory/planner.ts` exports `ExecutionMode`, not `EvidenceMode`, so the S7 example now imports the PR01A type from `learning-contracts.ts`. The S7 idempotency key follows the PR03 envelope tuple, and `envelope_id` derives from namespace plus that key. Absent consent on personal evidence normalizes to `required`; denied consent is not prompted for again. S8-01 reuses `validateLearningRunIndependence`. No existing test expectation changed. Evidence: `tests/stage-a-observation-contracts.test.ts` (S7-01, S8-01, OBS-C01–10).
+- **0.6.4 (2026-12-23, PR01B follow-up review, test iteration 8):** Follow-up fixes on `fcce671`; pending experienced review. (1) `validateEvidenceEnvelope()` treats any accepted payload with an observation field as an observation, so omitting `observation_kind` no longer skips normalization. (2) `validateObservationPattern()` rejects a secret or absolute local path in `source_event_id`, `principal_id` or `influenced_by_fact_ids`. (3) Every accepted payload, whatever its shape, is rejected if a sensitive key, secret or absolute local path appears anywhere in it; errors report paths only. Pending envelopes are unaffected. No existing expectation changed. Evidence: `tests/stage-a-observation-contracts.test.ts` (REV-05–07; 3/94 fail on `fcce671`, 94/94 pass after).
+- **0.6.3 (2026-12-23, PR01B review, test iteration 6):** Review fixes on `9ca2bff`; pending experienced review. (1) An accepted observation envelope must be in normalized form: `validateEvidenceEnvelope()` normalizes it and rejects unmapped or changed fields, reporting paths only. (2) `isIndependentConfirmation()` takes the envelope and confirms only from a valid, accepted `real` envelope; sidecar and simulated evidence never confirm. Public signature change; no caller exists outside the tests. (3) Rejected verification uses the new terminal status `verification_rejected` (classification stays `insufficient`, so the OBS-ADR-04 classifications are unchanged), and `isClarificationEligible()` is `false` for it. Changed expectation: `rejected.json` status `need_more_evidence` → `verification_rejected`. Evidence: `tests/stage-a-observation-contracts.test.ts` (OBS-C07, OBS-C07b, REV-01–04).
+- **0.6.2 (2026-12-20, PR01B, test iteration 4):** Backward-compatible clarification; pending experienced review. Spec ambiguity: step triggers were listed without fields, so `StepTrigger` (`step-trigger-v0.1`) now requires the evidence each trigger kind depends on, and run completion/stopping is not a trigger. Per the ownership map, Line 2 carries sanitized `AuthorityEvidenceReference` and `StandingPolicyReference` shapes; `findAuthorityDiscrepancies` reports mismatches and never grants authority, and Line 1 retains approval semantics. Added the 0.5.0 policy/audit/merge/propagation/retrieval fixtures and the DEL-01/03 fixtures. The normalized evidence-field registry remains in PR03B. No existing test expectation changed. Evidence: `tests/stage-a-observation-contracts.test.ts`.

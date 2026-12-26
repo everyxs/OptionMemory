@@ -1,0 +1,11 @@
+{
+  "baseline_id": "fixture-baseline",
+  "scenario_id": "fixture-scenario",
+  "run_id": "fixture-run",
+  "event_type": "tool.result",
+  "external_id": "fixture-event-1",
+  "output": { "value": "A" },
+  "pre_state": null,
+  "post_state": null,
+  "vendor_extension": "keep-unmapped"
+}

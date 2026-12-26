@@ -1,0 +1,358 @@
+{
+  "fixture_id": "delegated-authority",
+  "description": "Synthetic. Sanitized authority references. An empty discrepancy list is not an approval; Line 1 and the host decide.",
+  "evaluated_at": 1764000000,
+  "request": {
+    "transition": "approval_registration",
+    "candidate_id": "cand_fixture",
+    "candidate_version": "v1",
+    "package_hash": "213e426c74542061774c5cd478633b5dc245aa4002400a79e62156548f8a9e26",
+    "namespace": "fixture-project",
+    "principal_id": null,
+    "task_family": "markdown_note_read",
+    "procedure_family": "markdown-note",
+    "effects": [
+      "memory_projection_read"
+    ],
+    "budget": {
+      "unit": "steps",
+      "limit": 5
+    },
+    "conflict_refs": []
+  },
+  "operator_evidence": {
+    "approval_kind": "operator",
+    "evidence_ref": "host_event://fixture/operator-approval",
+    "actor_ref": "operator://fixture/owner",
+    "transition": "approval_registration",
+    "candidate_id": "cand_fixture",
+    "candidate_version": "v1",
+    "package_hash": "213e426c74542061774c5cd478633b5dc245aa4002400a79e62156548f8a9e26",
+    "namespace": "fixture-project",
+    "principal_id": null,
+    "task_family": "markdown_note_read",
+    "procedure_family": "markdown-note",
+    "effects": [
+      "memory_projection_read"
+    ],
+    "budget": {
+      "unit": "steps",
+      "limit": 5
+    },
+    "policy_id": null,
+    "policy_version": null
+  },
+  "policy_auto_evidence": {
+    "approval_kind": "policy_auto",
+    "evidence_ref": "host_event://fixture/policy-decision",
+    "actor_ref": "host://fixture/policy-engine",
+    "transition": "approval_registration",
+    "candidate_id": "cand_fixture",
+    "candidate_version": "v1",
+    "package_hash": "213e426c74542061774c5cd478633b5dc245aa4002400a79e62156548f8a9e26",
+    "namespace": "fixture-project",
+    "principal_id": null,
+    "task_family": "markdown_note_read",
+    "procedure_family": "markdown-note",
+    "effects": [
+      "memory_projection_read"
+    ],
+    "budget": {
+      "unit": "steps",
+      "limit": 5
+    },
+    "policy_id": "standing_markdown_reuse",
+    "policy_version": "1.0.0"
+  },
+  "standing_policy": {
+    "policy_id": "standing_markdown_reuse",
+    "policy_version": "1.0.0",
+    "issuer_ref": "operator://fixture/owner",
+    "namespace": "fixture-project",
+    "principal_id": null,
+    "task_family": "markdown_note_read",
+    "procedure_family": "markdown-note",
+    "allowed_effects": [
+      "memory_projection_read"
+    ],
+    "budget": {
+      "unit": "steps",
+      "limit": 10
+    },
+    "permitted_transitions": [
+      "approval_registration"
+    ],
+    "expires_at": 1764086400,
+    "revoked_at": null
+  },
+  "declarative": {
+    "observation_fixture": "assertion",
+    "request": {
+      "transition": "declarative_admission",
+      "candidate_id": "fact_candidate_fixture",
+      "candidate_version": "v1",
+      "package_hash": null,
+      "namespace": "fixture-project",
+      "principal_id": null,
+      "task_family": "project_assertion",
+      "procedure_family": null,
+      "effects": [],
+      "budget": null,
+      "conflict_refs": []
+    },
+    "evidence": {
+      "approval_kind": "policy_auto",
+      "evidence_ref": "host_event://fixture/declarative-policy-decision",
+      "actor_ref": "host://fixture/policy-engine",
+      "transition": "declarative_admission",
+      "candidate_id": "fact_candidate_fixture",
+      "candidate_version": "v1",
+      "package_hash": null,
+      "namespace": "fixture-project",
+      "principal_id": null,
+      "task_family": "project_assertion",
+      "procedure_family": null,
+      "effects": [],
+      "budget": null,
+      "policy_id": "standing_declarative_admission",
+      "policy_version": "1.0.0"
+    },
+    "standing_policy": {
+      "policy_id": "standing_declarative_admission",
+      "policy_version": "1.0.0",
+      "issuer_ref": "operator://fixture/owner",
+      "namespace": "fixture-project",
+      "principal_id": null,
+      "task_family": "project_assertion",
+      "procedure_family": null,
+      "allowed_effects": [],
+      "budget": null,
+      "permitted_transitions": [
+        "declarative_admission"
+      ],
+      "expires_at": 1764086400,
+      "revoked_at": null
+    }
+  },
+  "cases": [
+    {
+      "name": "valid",
+      "discrepancies": []
+    },
+    {
+      "name": "expired",
+      "standing_policy": {
+        "expires_at": 1763999999
+      },
+      "discrepancies": [
+        "policy_expired"
+      ]
+    },
+    {
+      "name": "expires exactly now",
+      "standing_policy": {
+        "expires_at": 1764000000
+      },
+      "discrepancies": [
+        "policy_expired"
+      ]
+    },
+    {
+      "name": "revoked",
+      "standing_policy": {
+        "revoked_at": 1763999940
+      },
+      "discrepancies": [
+        "policy_revoked"
+      ]
+    },
+    {
+      "name": "wrong policy version",
+      "evidence": {
+        "policy_version": "0.9.0"
+      },
+      "discrepancies": [
+        "policy_version_mismatch"
+      ]
+    },
+    {
+      "name": "wrong package",
+      "evidence": {
+        "package_hash": "b546622ee855bf07613305ac3afb43141452b0b6829e8edd0d2114e5164a93ae"
+      },
+      "discrepancies": [
+        "package_hash_mismatch"
+      ]
+    },
+    {
+      "name": "replayed for another candidate",
+      "request": {
+        "candidate_id": "cand_other"
+      },
+      "discrepancies": [
+        "candidate_id_mismatch"
+      ]
+    },
+    {
+      "name": "replayed for another version",
+      "request": {
+        "candidate_version": "v2"
+      },
+      "discrepancies": [
+        "candidate_version_mismatch"
+      ]
+    },
+    {
+      "name": "evidence for another principal",
+      "evidence": {
+        "principal_id": "principal_b"
+      },
+      "discrepancies": [
+        "principal_id_mismatch"
+      ]
+    },
+    {
+      "name": "wrong principal",
+      "request": {
+        "principal_id": "principal_b"
+      },
+      "evidence": {
+        "principal_id": "principal_b"
+      },
+      "discrepancies": [
+        "policy_principal_not_covered"
+      ]
+    },
+    {
+      "name": "wrong namespace",
+      "request": {
+        "namespace": "other-project"
+      },
+      "evidence": {
+        "namespace": "other-project"
+      },
+      "discrepancies": [
+        "policy_namespace_not_covered"
+      ]
+    },
+    {
+      "name": "wrong task family",
+      "request": {
+        "task_family": "csv_import"
+      },
+      "evidence": {
+        "task_family": "csv_import"
+      },
+      "discrepancies": [
+        "policy_task_family_not_covered"
+      ]
+    },
+    {
+      "name": "new implementation family",
+      "request": {
+        "procedure_family": "generated-parser"
+      },
+      "evidence": {
+        "procedure_family": "generated-parser"
+      },
+      "discrepancies": [
+        "policy_procedure_family_not_covered"
+      ]
+    },
+    {
+      "name": "expanded effects",
+      "request": {
+        "effects": [
+          "memory_projection_read",
+          "file_write"
+        ]
+      },
+      "evidence": {
+        "effects": [
+          "memory_projection_read",
+          "file_write"
+        ]
+      },
+      "discrepancies": [
+        "policy_effects_exceeded"
+      ]
+    },
+    {
+      "name": "expanded budget",
+      "request": {
+        "budget": {
+          "unit": "steps",
+          "limit": 11
+        }
+      },
+      "evidence": {
+        "budget": {
+          "unit": "steps",
+          "limit": 11
+        }
+      },
+      "discrepancies": [
+        "policy_budget_exceeded"
+      ]
+    },
+    {
+      "name": "different budget unit",
+      "request": {
+        "budget": {
+          "unit": "cost",
+          "limit": 1
+        }
+      },
+      "evidence": {
+        "budget": {
+          "unit": "cost",
+          "limit": 1
+        }
+      },
+      "discrepancies": [
+        "policy_budget_exceeded"
+      ]
+    },
+    {
+      "name": "unknown budget",
+      "request": {
+        "budget": null
+      },
+      "evidence": {
+        "budget": null
+      },
+      "discrepancies": [
+        "budget_unknown",
+        "policy_budget_unknown"
+      ]
+    },
+    {
+      "name": "settlement not delegated",
+      "request": {
+        "transition": "settlement_release"
+      },
+      "evidence": {
+        "transition": "settlement_release"
+      },
+      "discrepancies": [
+        "policy_transition_not_permitted"
+      ]
+    },
+    {
+      "name": "unresolved conflict",
+      "request": {
+        "conflict_refs": [
+          "conflict://fixture/1"
+        ]
+      },
+      "discrepancies": [
+        "unresolved_conflict"
+      ]
+    }
+  ],
+  "rejected_evidence": [
+    "approved",
+    "approval_123",
+    "The operator approved this candidate."
+  ]
+}
