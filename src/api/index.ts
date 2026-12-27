@@ -17,4 +17,6 @@ export * from "./bridge-contracts";
 export * from "./scheduler";
 export * from "./sidecar";
 export * from "./memory-write-options";
+export * from "./procedural-candidates";
+export * from "./capability-read";
 export * from "../runtime/i18n";

@@ -176,7 +176,16 @@ export const HOST_EVENT_COLUMNS = [
 export interface HostEventRow {
   host_event_id: string;
   plan_run_id: string;
-  event_type: "deliver" | "stop" | "report" | "answer" | "assignmentStarted" | "attention";
+  event_type:
+    | "deliver"
+    | "stop"
+    | "report"
+    | "answer"
+    | "assignmentStarted"
+    | "attention"
+    | "approval"
+    | "standing_policy"
+    | "standing_policy_revoke";
   external_id: string;
   payload_json: unknown;
   created_at: number;

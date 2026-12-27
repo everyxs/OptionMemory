@@ -1,6 +1,14 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { setMemoryClient } from "../src/api/memory";
-import { registerModel, registerOption, registerSubtask } from "../src/api/registry";
+import {
+  approveProceduralCandidate,
+  computeSkillPackageHash,
+  deriveCandidateProcedureFamily,
+  deriveCandidateTaskFamily,
+  identifyProceduralCandidate,
+  recordHostApprovalEvidence,
+  registerApprovedCandidate,
+} from "../src/api/procedural-candidates";
 import { registerPlanner } from "../src/api/planner-registry";
 import { beginPlanRun, beginSubtaskExecution, getExecutionTrace } from "../src/api/telemetry";
 import { submitPlannerDecision } from "../src/runtime/planner";
@@ -20,17 +28,17 @@ const controllers = new Map<string, AbortController>();
 
 beforeAll(async () => {
   setMemoryClient(client);
-  await registerSubtask({
+  const nativeSubtask = {
     subtask_id: subtaskId,
     goal: "Minimal NativeAdapter proof",
-    context: {},
+    context: { namespace: "native-adapter-test", principal_id: null },
     status: "active",
     utility_queries: 0,
     lin_source: "native-adapter-test",
     lin_version: "1.0",
     lin_theta: null,
     lin_actor: "vitest",
-  });
+  };
   await registerPlanner({
     planner_id: plannerId,
     claim: "NativeAdapter test Planner",
@@ -53,11 +61,11 @@ beforeAll(async () => {
     verify: "planner-schema-v0.1",
     status: "active",
   });
-  await registerOption({
+  const nativeOption = {
     option_id: optionId,
     claim: "Minimal native read-only Skill",
     layer: "option",
-    option_type: "atomic",
+    option_type: "atomic" as const,
     template_id: null,
     i_preconditions: {},
     pi_type: "skill",
@@ -83,8 +91,8 @@ beforeAll(async () => {
       properties: { mode: { type: "string" }, key: { type: "string" } },
       additionalProperties: false,
     },
-  });
-  await registerModel({
+  };
+  const nativeModel = {
     model_id: modelId,
     option_id: optionId,
     claim: "uncalibrated",
@@ -108,7 +116,62 @@ beforeAll(async () => {
     reasoning_spec: null,
     evidence_spec: { required: ["real"] },
     evaluation_spec: null,
+  };
+  const nativeFiles = [{ relativePath: "SKILL.md", content: "# Native read-only test skill\n" }];
+  const nativeIdentified = await identifyProceduralCandidate({
+    source_kind: "skill",
+    source_ref: "native-adapter-test/SKILL.md",
+    task_signature: { goal: nativeSubtask.goal, applicable_scope: { allowed_effects: ["execute"] } },
+    proposed_subtask: nativeSubtask,
+    proposed_option: nativeOption,
+    proposed_model: nativeModel,
+    package_ref: "pkg://native-read-only@v1",
+    evidence_mode: "real",
+    namespace: "native-adapter-test",
+    idempotency_key: "idem_native_adapter_test",
   });
+  expect(nativeIdentified.gate).toBe("pass");
+  const nativePackageHash = computeSkillPackageHash(nativeFiles);
+  const nativeApprovalRef = "host_event://native-adapter-test/operator-approval";
+  const nativeActorRef = "operator://native-adapter-test/owner";
+  expect((await recordHostApprovalEvidence({
+    evidence: {
+      approval_kind: "operator",
+      evidence_ref: nativeApprovalRef,
+      actor_ref: nativeActorRef,
+      transition: "approval_registration",
+      candidate_id: nativeIdentified.candidate_id,
+      candidate_version: nativeOption.lin_version,
+      package_hash: nativePackageHash,
+      namespace: "native-adapter-test",
+      principal_id: null,
+      task_family: deriveCandidateTaskFamily({ goal: nativeSubtask.goal, applicable_scope: { allowed_effects: ["execute"] } })!,
+      procedure_family: deriveCandidateProcedureFamily(nativeOption)!,
+      effects: ["execute"],
+      budget: { unit: "steps", limit: 10 },
+      policy_id: null,
+      policy_version: null,
+    },
+  })).gate).toBe("pass");
+  expect((await approveProceduralCandidate({
+    candidate_id: nativeIdentified.candidate_id,
+    actor: nativeActorRef,
+    approval_ref: nativeApprovalRef,
+    package_files: nativeFiles,
+  })).gate).toBe("pass");
+  expect((await registerApprovedCandidate({
+    candidate_id: nativeIdentified.candidate_id,
+    package_hash: nativePackageHash,
+    package_files: nativeFiles,
+    mandate: {
+      scope: { option_ids: [optionId], allowed_effects: ["execute"] },
+      policy_version: "native-adapter-v1",
+      source_actor: nativeActorRef,
+      strength: "explicit",
+      mode: "enforce",
+      budget: { max_steps: 10 },
+    },
+  })).gate).toBe("pass");
   registerNativeSkillOption("skill", "native-read-only@v1", async (args, context) => {
     const key = String(args.key);
     calls.push(key);

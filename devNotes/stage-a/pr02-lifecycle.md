@@ -184,6 +184,26 @@ Settlement derives source episodes from immutable evidence where available, bind
 
 Implement DEL-02–06 from `concrete-learning-tests.md`: valid delegated approval/registration, escalation, automatic evaluation/release when authorized, material-change invalidation, and safe automatic demotion/replay. Preserve unknown values as null/uncalibrated and keep unified `planner_options` retrieval in PR04A.
 
+### Legacy Model Float compatibility & PR02A scope boundary (`0.6.0` review resolution)
+
+- **Legacy Float representation (`legacy-model-unknown-compat-v0.6.0`):** `schema/05_options.cozo` (`eps_value: Float`) and `schema/06_models.cozo` (`achievable_probability`, `prediction_error`, `eps_value: Float`) are non-nullable legacy columns and are not silently altered in PR02A. When `observed=false` or `eps_source="uncalibrated"`, `0`/`0.5` exist strictly as wire-only placeholders (`legacy_float_wire_only: true`); authoritative `null`/uncalibrated semantics live in `evidence_spec.calibration`, `calibration_history`, `cost_model`, and `projectModelCalibration()` (exposed on S2 reads). Unknown `null` values on calibrated models are rejected by `validateCandidateUnknownSemantics`.
+- **Shared authority contract reuse:** Delegated-authority reference types and base validators (`APPROVAL_KINDS`, `AUTHORITY_TRANSITIONS`, `AuthorityBudget`, `AuthorityScope`, `AuthorityEvidenceReference`, `StandingPolicyReference`, `validateAuthorityEvidenceReference`, `validateStandingPolicyReference`, `findAuthorityDiscrepancies`) are reused directly from `src/datastore/evidence-envelope.ts` (PR01B) without modifying Line 2 files. `LEARNING_CONTRACTS_SPEC_VERSION` remains `"0.5.1"` for PR01A migration-test compatibility while `DELEGATED_AUTHORITY_SPEC_VERSION` records `"0.6.0"`.
+- **Claim boundary:** PR02A proves governed lifecycle boundaries, `host_event`-backed authority/evidence validation, complete trajectory scope checks, immutable source-episode and historical `verdict_key` enforcement, and `DEL-02–06` boundary cases. Unified `planner_options` retrieval and standing-policy learning automation belong to **PR04A**; full `GATE-NL` and real-host acceptance belong to **PR03/PR05**. This does not claim `STAGE_A_LEARNING_PASS`, production certification, or the W16 Stage A exit.
+
+### Review iteration log (`0.6.0` local verification)
+
+- **Iteration 1 (scope-divergence & fallback review):** Probe caught `identifyProceduralCandidate` accepting divergent `input.namespace`/`principal_id` versus `proposed_subtask.context` (fixed to fail closed) and silent `"default"` namespace fallbacks in `identifyProceduralCandidate`, `verifySettlementOrReleaseAuthority`, and `rollbackCapabilityRelease` (removed).
+- **Iteration 2 (contract duplication review):** Removed parallel authority types/validators from `src/runtime/learning-contracts.ts` and rewired `src/api/procedural-candidates.ts`, `src/api/capability-read.ts`, and tests to reuse `src/datastore/evidence-envelope.ts` directly.
+- **Iteration 3 (test harness failure, classified):** Initial run of the new post-restart duplicate `verdict_key` check inside `LIFE-08` failed on `submitPlannerDecision` (`blocked`) because it referenced `pr_life_08` / `plannerId` instead of `pr_08` / `life08_planner`. Corrected test fixture IDs; rerun passed.
+- **Iteration 4 (DEL-03 & rollback coverage completion):** Added explicit negative tests for `llm://` actor, `generated_by: "llm"` payload, `policy_expired`, `policy_effects_exceeded`, `policy_budget_exceeded`, `missing_personal_consent`, `unresolved_conflict`, wrong-scope standing policy (`policy_namespace_not_covered`) on NL `trajectory_policy`, and a positive `rollbackCapabilityRelease` test asserting `calibration.observed === false` and `null` values on the new version.
+- **Verification results (2026-12-27 local):**
+  - `git diff --check`: clean; Line 2 files (`src/datastore/`, `docs/`, `tests/fixtures/stage-a/`, `src/api/memory-recall.ts`, `tests/procedural-recall.test.ts`): 0 lines changed.
+  - `pnpm build`: pass (`tsc -p tsconfig.json`).
+  - Focused suite (`procedural-lifecycle`, `procedural-options`, `memory-native-adapter`): **3 files / 20 tests passed**.
+  - Full `pnpm test`: **42 files / 255 tests passed**.
+  - `node scripts/stage_a_lifecycle_acceptance.ts`: **`STAGE_A_LIFECYCLE_PASS`** (10/10 checks `true` on isolated RocksDB).
+  - Acceptance IDs: candidate `cand_c253c0442a739dcf67e57af6`, approval `gov_approve_89d0d7ebea587859fee51397e1a93923` (`host_event://stage-a-accept/appr-accept-v1`), option `opt_accept_read_note_v1`, model `model_accept_read_note_v1`, option event `option_event_355cab75798b18b6850415ecd84d1fb08b224900e429e82c9810c263e6cf35e9`, settle `gov_settle_720d6fe98daa06be4307f03cca94284d`, verdict key `verdict_268fa0a99919ed2af1e43f66`, release `gov_release_6f68b5def65bcfd46e4fe631f90374ff`, revoke `gov_revoke_2d4c30f088b01cdec596fb623c73322c`, demotion `rev_demotion_2d4c30f088b01cdec596fb623c73322c`, NL candidate `cand_d12e70726ee0d9dd296f4ff8` (`host_event://stage-a-accept/appr-accept-nl`).
+
 ## Change log
 
 - **0.1.0 (2026-11-21):** Initial specification. Test iteration 0; no acceptance claim. Refine only through `iterative-testing.md` with classified results and linked evidence.
@@ -192,3 +212,4 @@ Implement DEL-02–06 from `concrete-learning-tests.md`: valid delegated approva
 - **0.5.0 (2026-11-24):** Added unified NL/implementation Option lifecycle, controlled fulfillment, immutable policy merges, LIFE-16–20, and scoped Horn/provenance propagation.
 
 - **0.6.0 (delegated-authority refinement):** Added operator and standing-policy approval, complete trajectory scope, authoritative settlement independence/verdict uniqueness, automatic low-risk transitions, and DEL-02–06. Clarified PR04A ownership of learning automation and unified `planner_options`. No implementation or acceptance claim.
+- **0.6.0 (PR02A review-response iteration, 2026-12-27):** Documented legacy `05_options.cozo`/`06_models.cozo` Float compatibility (`legacy-model-unknown-compat-v0.6.0`), reuse of PR01B `evidence-envelope.ts` authority contracts, fail-closed `identifyProceduralCandidate` scope checks, PR03/PR04A/PR05 claim boundaries, Iteration 1–3 fixes, and local verification results/IDs (no push yet; no PR03/PR04A/PR05 or W16 exit claim).
