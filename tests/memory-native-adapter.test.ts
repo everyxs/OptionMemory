@@ -3,7 +3,10 @@ import { setMemoryClient } from "../src/api/memory";
 import {
   approveProceduralCandidate,
   computeSkillPackageHash,
+  deriveCandidateProcedureFamily,
+  deriveCandidateTaskFamily,
   identifyProceduralCandidate,
+  recordHostApprovalEvidence,
   registerApprovedCandidate,
 } from "../src/api/procedural-candidates";
 import { registerPlanner } from "../src/api/planner-registry";
@@ -128,19 +131,42 @@ beforeAll(async () => {
     idempotency_key: "idem_native_adapter_test",
   });
   expect(nativeIdentified.gate).toBe("pass");
+  const nativePackageHash = computeSkillPackageHash(nativeFiles);
+  const nativeApprovalRef = "host_event://native-adapter-test/operator-approval";
+  const nativeActorRef = "operator://native-adapter-test/owner";
+  expect((await recordHostApprovalEvidence({
+    evidence: {
+      approval_kind: "operator",
+      evidence_ref: nativeApprovalRef,
+      actor_ref: nativeActorRef,
+      transition: "approval_registration",
+      candidate_id: nativeIdentified.candidate_id,
+      candidate_version: nativeOption.lin_version,
+      package_hash: nativePackageHash,
+      namespace: "native-adapter-test",
+      principal_id: null,
+      task_family: deriveCandidateTaskFamily({ goal: nativeSubtask.goal, applicable_scope: { allowed_effects: ["execute"] } })!,
+      procedure_family: deriveCandidateProcedureFamily(nativeOption)!,
+      effects: ["execute"],
+      budget: { unit: "steps", limit: 10 },
+      policy_id: null,
+      policy_version: null,
+    },
+  })).gate).toBe("pass");
   expect((await approveProceduralCandidate({
     candidate_id: nativeIdentified.candidate_id,
-    actor: "vitest",
-    approval_ref: "appr_native_adapter_test",
+    actor: nativeActorRef,
+    approval_ref: nativeApprovalRef,
+    package_files: nativeFiles,
   })).gate).toBe("pass");
   expect((await registerApprovedCandidate({
     candidate_id: nativeIdentified.candidate_id,
-    package_hash: computeSkillPackageHash(nativeFiles),
+    package_hash: nativePackageHash,
     package_files: nativeFiles,
     mandate: {
       scope: { option_ids: [optionId], allowed_effects: ["execute"] },
       policy_version: "native-adapter-v1",
-      source_actor: "native-test",
+      source_actor: nativeActorRef,
       strength: "explicit",
       mode: "enforce",
       budget: { max_steps: 10 },

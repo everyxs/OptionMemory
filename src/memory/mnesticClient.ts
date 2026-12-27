@@ -512,6 +512,14 @@ export class MnesticClient {
     return this.listAssetByField("model_event", MODEL_EVENT_COLUMNS, "model_id", id);
   }
 
+  async listAllModelEvents(): Promise<ModelEventRow[]> {
+    const cols = MODEL_EVENT_COLUMNS.join(", ");
+    const res = await this.execute(`?[${cols}] := *model_event{${cols}}`);
+    return res.rows.map((row) =>
+      Object.fromEntries(res.headers.map((header, i) => [header, row[i]])),
+    ) as unknown as ModelEventRow[];
+  }
+
   async putOptionInputSchema(row: OptionInputSchemaRow): Promise<void> {
     await this.putAssetRows("option_input_schemas", "option_id", OPTION_INPUT_SCHEMA_COLUMNS, [row]);
   }
@@ -540,6 +548,10 @@ export class MnesticClient {
     return this.listAssetByField("host_event", HOST_EVENT_COLUMNS, "plan_run_id", id);
   }
 
+  async listHostEventsByExternalId(externalId: string): Promise<NamedRows> {
+    return this.listAssetByField("host_event", HOST_EVENT_COLUMNS, "external_id", externalId);
+  }
+
   async putSidecarEvent(row: SidecarEventRow): Promise<void> {
     await this.putAssetRows("sidecar_event", "sidecar_event_id", SIDECAR_EVENT_COLUMNS, [row]);
   }
@@ -554,6 +566,14 @@ export class MnesticClient {
 
   async listSidecarEventsByRunId(id: string): Promise<NamedRows> {
     return this.listAssetByField("sidecar_event", SIDECAR_EVENT_COLUMNS, "run_id", id);
+  }
+
+  async listSidecarEventsByExternalId(externalId: string): Promise<NamedRows> {
+    return this.listAssetByField("sidecar_event", SIDECAR_EVENT_COLUMNS, "external_id", externalId);
+  }
+
+  async listSidecarEventsByScenarioId(scenarioId: string): Promise<NamedRows> {
+    return this.listAssetByField("sidecar_event", SIDECAR_EVENT_COLUMNS, "scenario_id", scenarioId);
   }
 
   async putMemoryDocument(row: MemoryDocumentRow): Promise<void> {

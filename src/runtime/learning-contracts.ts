@@ -11,14 +11,51 @@
  *   learning_evidence_mode / evaluation_evidence_mode, and native-real release validation.
  * - Hardened PublicOptionProjection sanitization, fixed-Horn non-transfer boundaries,
  *   and WhyProvenanceLink merge-parent validation.
+ *
+ * Change Log (0.5.1 -> 0.6.0 additive):
+ * - Kept LEARNING_CONTRACTS_SPEC_VERSION="0.5.1" for PR01A migration-test compatibility
+ *   and exported DELEGATED_AUTHORITY_SPEC_VERSION="0.6.0" plus
+ *   LEGACY_MODEL_UNKNOWN_COMPAT_VERSION="legacy-model-unknown-compat-v0.6.0".
+ * - Added null/uncalibrated unknown-value validators and S2 projection helpers
+ *   (validateCandidateUnknownSemantics, projectModelCalibration) without altering
+ *   legacy non-nullable Float columns in schema/05_options.cozo or schema/06_models.cozo.
+ * - Shared delegated-authority reference contracts live in src/datastore/evidence-envelope.ts
+ *   (PR01B) and are reused directly by src/api/procedural-candidates.ts.
  */
 import { createHash } from "node:crypto";
 import { OPTION_COLUMNS, type ModelRow, type OptionInput, type OptionRow, type SubtaskRow } from "../memory/assets";
 import type { ExecutionMode } from "../memory/planner";
 
 export const LEARNING_CONTRACTS_SPEC_VERSION = "0.5.1" as const;
+export const DELEGATED_AUTHORITY_SPEC_VERSION = "0.6.0" as const;
+export const LEGACY_MODEL_UNKNOWN_COMPAT_VERSION = "legacy-model-unknown-compat-v0.6.0" as const;
 export const TRAJECTORY_POLICY_SCHEMA_VERSION = "trajectory-policy-v0.1" as const;
 export const FIXED_HORN_RULES_VERSION = "fixed-horn-v0.1" as const;
+
+export interface UnobservedCostModel {
+  observed: false;
+  monetary: null;
+  latency_ms: null;
+  tokens?: null;
+}
+
+export interface ObservedCostModel {
+  observed: true;
+  monetary: number | null;
+  latency_ms: number | null;
+  tokens?: number | null;
+}
+
+export interface ModelCalibrationProjection {
+  compat_version: typeof LEGACY_MODEL_UNKNOWN_COMPAT_VERSION;
+  status: "uncalibrated" | "calibrated";
+  observed: boolean;
+  achievable_probability: number | null;
+  prediction_error: number | null;
+  eps_value: number | null;
+  eps_source: string;
+  cost_model: UnobservedCostModel | ObservedCostModel;
+}
 
 export const EVIDENCE_MODES = ["real", "simulated", "sidecar"] as const;
 export type EvidenceMode = ExecutionMode;
@@ -615,6 +652,197 @@ function validateBundleComponents(
       errors.push(`${mLabel}.option_id must match ${oLabel}.option_id`);
     }
   }
+  validateCandidateUnknownSemantics(
+    { option: input.option, model: input.model },
+    prefix,
+    errors,
+  );
+}
+
+export function validateCandidateUnknownSemantics(
+  input: { option: unknown; model: unknown },
+  prefix = "",
+  targetErrors?: string[],
+): ContractValidationResult {
+  const errors = targetErrors ?? [];
+  const oLabel = `${prefix}option`;
+  const mLabel = `${prefix}model`;
+
+  if (isRecord(input.option)) {
+    const optEpsSource = isNonEmptyString(input.option.eps_source)
+      ? input.option.eps_source
+      : "uncalibrated";
+    const optEpsVal = input.option.eps_value;
+    if (optEpsSource === "uncalibrated") {
+      if (
+        optEpsVal !== undefined &&
+        optEpsVal !== null &&
+        !(typeof optEpsVal === "number" && Number.isFinite(optEpsVal) && optEpsVal === 0.5)
+      ) {
+        errors.push(`${oLabel}.eps_value must be null (or legacy wire uncalibrated prior) when eps_source="uncalibrated"`);
+      }
+    } else if (
+      typeof optEpsVal !== "number" ||
+      !Number.isFinite(optEpsVal) ||
+      optEpsVal < 0 ||
+      optEpsVal > 1
+    ) {
+      errors.push(`${oLabel}.eps_value must be an explicit finite number in [0, 1] when eps_source="${optEpsSource}" (cannot synthesize 0.5 for unknown null)`);
+    }
+  }
+
+  if (isRecord(input.model)) {
+    const epsSource = isNonEmptyString(input.model.eps_source)
+      ? input.model.eps_source
+      : "uncalibrated";
+    const claim = isNonEmptyString(input.model.claim) ? input.model.claim : "uncalibrated";
+    const hasObservedCalHistory =
+      Array.isArray(input.model.calibration_history) &&
+      input.model.calibration_history.some((entry) => isRecord(entry) && entry.observed === true);
+
+    if (input.model.cost_model !== undefined && input.model.cost_model !== null) {
+      if (!isRecord(input.model.cost_model)) {
+        errors.push(`${mLabel}.cost_model must be an object or null`);
+      } else if (input.model.cost_model.observed !== true) {
+        for (const costField of ["monetary", "latency_ms", "tokens", "cost", "steps"] as const) {
+          const v = input.model.cost_model[costField];
+          if (v !== undefined && v !== null) {
+            errors.push(`${mLabel}.cost_model.${costField} must be null when observed=false (cannot synthesize numeric ${String(v)})`);
+          }
+        }
+      } else {
+        let hasFiniteCost = false;
+        for (const costField of ["monetary", "latency_ms", "tokens", "cost", "steps"] as const) {
+          const v = input.model.cost_model[costField];
+          if (v === undefined || v === null) continue;
+          if (typeof v !== "number" || !Number.isFinite(v) || v < 0) {
+            errors.push(`${mLabel}.cost_model.${costField} must be null or a finite non-negative number`);
+          } else {
+            hasFiniteCost = true;
+          }
+        }
+        if (!hasFiniteCost) {
+          errors.push(`${mLabel}.cost_model with observed=true requires at least one finite non-negative cost measurement`);
+        }
+      }
+    }
+
+    const ap = input.model.achievable_probability;
+    const pe = input.model.prediction_error;
+    const ev = input.model.eps_value;
+
+    if (epsSource === "uncalibrated") {
+      if (hasObservedCalHistory) {
+        errors.push(`${mLabel} with eps_source="uncalibrated" cannot carry observed=true calibration_history`);
+      }
+      if (ap !== undefined && ap !== null && !(typeof ap === "number" && Number.isFinite(ap) && ap === 0)) {
+        errors.push(`${mLabel}.achievable_probability must be null when eps_source="uncalibrated"`);
+      }
+      if (pe !== undefined && pe !== null && !(typeof pe === "number" && Number.isFinite(pe) && pe === 0)) {
+        errors.push(`${mLabel}.prediction_error must be null when eps_source="uncalibrated"`);
+      }
+      if (ev !== undefined && ev !== null && !(typeof ev === "number" && Number.isFinite(ev) && ev === 0.5)) {
+        errors.push(`${mLabel}.eps_value must be null when eps_source="uncalibrated"`);
+      }
+    } else if (epsSource === "inferred-prior" && !hasObservedCalHistory && claim === "uncalibrated") {
+      if (typeof ev !== "number" || !Number.isFinite(ev) || ev < 0 || ev > 1) {
+        errors.push(`${mLabel}.eps_value must be an explicit finite number in [0, 1] when eps_source="inferred-prior"`);
+      }
+      if (ap !== undefined && ap !== null && !(typeof ap === "number" && Number.isFinite(ap) && ap === 0)) {
+        errors.push(`${mLabel}.achievable_probability must be null when uncalibrated under eps_source="inferred-prior"`);
+      }
+      if (pe !== undefined && pe !== null && !(typeof pe === "number" && Number.isFinite(pe) && pe === 0)) {
+        errors.push(`${mLabel}.prediction_error must be null when uncalibrated under eps_source="inferred-prior"`);
+      }
+    } else {
+      if (typeof ap !== "number" || !Number.isFinite(ap) || ap < 0 || ap > 1) {
+        errors.push(`${mLabel}.achievable_probability must be a finite number in [0, 1] for calibrated eps_source="${epsSource}" (unknown null cannot become 0)`);
+      }
+      if (typeof pe !== "number" || !Number.isFinite(pe) || pe < 0) {
+        errors.push(`${mLabel}.prediction_error must be a finite non-negative number for calibrated eps_source="${epsSource}" (unknown null cannot become 0)`);
+      }
+      if (typeof ev !== "number" || !Number.isFinite(ev) || ev < 0 || ev > 1) {
+        errors.push(`${mLabel}.eps_value must be a finite number in [0, 1] for calibrated eps_source="${epsSource}" (unknown null cannot become 0.5)`);
+      }
+    }
+  }
+
+  return { ok: errors.length === 0, errors };
+}
+
+export function projectModelCalibration(
+  model: ModelRow | Record<string, unknown>,
+): ModelCalibrationProjection {
+  const raw = isRecord(model) ? model : {};
+  const epsSource = isNonEmptyString(raw.eps_source) ? raw.eps_source : "uncalibrated";
+  const claim = isNonEmptyString(raw.claim) ? raw.claim : "uncalibrated";
+  const spec = isRecord(raw.evidence_spec) ? raw.evidence_spec : {};
+  const specCal = isRecord(spec.calibration) ? spec.calibration : null;
+  const hasObservedHistory =
+    Array.isArray(raw.calibration_history) &&
+    raw.calibration_history.some((entry) => isRecord(entry) && entry.observed === true);
+
+  const isObserved = specCal
+    ? specCal.observed === true
+    : epsSource !== "uncalibrated" &&
+      !(epsSource === "inferred-prior" && !hasObservedHistory && claim === "uncalibrated") &&
+      hasObservedHistory;
+
+  const rawCost = isRecord(raw.cost_model) ? raw.cost_model : null;
+  const costModel: UnobservedCostModel | ObservedCostModel =
+    rawCost && rawCost.observed === true
+      ? {
+          observed: true,
+          monetary: typeof rawCost.monetary === "number" && Number.isFinite(rawCost.monetary) ? rawCost.monetary : null,
+          latency_ms: typeof rawCost.latency_ms === "number" && Number.isFinite(rawCost.latency_ms) ? rawCost.latency_ms : null,
+          ...(rawCost.tokens !== undefined
+            ? { tokens: typeof rawCost.tokens === "number" && Number.isFinite(rawCost.tokens) ? rawCost.tokens : null }
+            : {}),
+        }
+      : {
+          observed: false,
+          monetary: null,
+          latency_ms: null,
+        };
+
+  if (!isObserved) {
+    const projectedEpsValue =
+      specCal && "eps_value" in specCal
+        ? (typeof specCal.eps_value === "number" && Number.isFinite(specCal.eps_value) ? specCal.eps_value : null)
+        : epsSource === "inferred-prior" && typeof raw.eps_value === "number" && Number.isFinite(raw.eps_value)
+          ? raw.eps_value
+          : null;
+    return {
+      compat_version: LEGACY_MODEL_UNKNOWN_COMPAT_VERSION,
+      status: "uncalibrated",
+      observed: false,
+      achievable_probability: null,
+      prediction_error: null,
+      eps_value: projectedEpsValue,
+      eps_source: epsSource,
+      cost_model: costModel,
+    };
+  }
+
+  return {
+    compat_version: LEGACY_MODEL_UNKNOWN_COMPAT_VERSION,
+    status: "calibrated",
+    observed: true,
+    achievable_probability:
+      typeof raw.achievable_probability === "number" && Number.isFinite(raw.achievable_probability)
+        ? raw.achievable_probability
+        : null,
+    prediction_error:
+      typeof raw.prediction_error === "number" && Number.isFinite(raw.prediction_error)
+        ? raw.prediction_error
+        : null,
+    eps_value:
+      typeof raw.eps_value === "number" && Number.isFinite(raw.eps_value)
+        ? raw.eps_value
+        : null,
+    eps_source: epsSource,
+    cost_model: costModel,
+  };
 }
 
 export function validateInitialCandidateRow(

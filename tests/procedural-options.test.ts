@@ -3,10 +3,15 @@ import {
   activateCapabilityRelease,
   approveProceduralCandidate,
   computeSkillPackageHash,
+  deriveCandidateProcedureFamily,
+  deriveCandidateTaskFamily,
   identifyProceduralCandidate,
   propagateCapabilityDemotion,
   proposePolicyMerge,
+  recordHostApprovalEvidence,
+  recordStandingMandatePolicy,
   registerApprovedCandidate,
+  revokeStandingMandatePolicy,
   settleCapability,
 } from "../src/api/procedural-candidates";
 import { listActiveCapabilityMetadata } from "../src/api/capability-read";
@@ -15,6 +20,10 @@ import { registerPlanner } from "../src/api/planner-registry";
 import { registerRule } from "../src/api/registry";
 import { beginPlanRun, beginSubtaskExecution } from "../src/api/telemetry";
 import { OPTIONMEMORY_TOOL_CONTRACTS } from "../src/api/tool-contracts";
+import {
+  type AuthorityEvidenceReference as ApprovalEvidence,
+  type StandingPolicyReference as StandingMandatePolicy,
+} from "../src/datastore/evidence-envelope";
 import { MnesticClient } from "../src/memory/mnesticClient";
 import {
   computeNormalizedPolicyHash,
@@ -201,10 +210,29 @@ describe("PR02A unified NL fulfillment, immutable merges, and scoped propagation
       idempotency_key: "idem_life_16",
     });
     expect(identified.gate).toBe("pass");
+    const op16: ApprovalEvidence = {
+      approval_kind: "operator",
+      evidence_ref: "host_event://stage-a-nl/appr-life-16",
+      actor_ref: "operator://stage-a-nl/owner",
+      transition: "approval_registration",
+      candidate_id: identified.candidate_id,
+      candidate_version: nlBundle.option.lin_version,
+      package_hash: pkgHash,
+      namespace: "stage-a-nl",
+      principal_id: null,
+      task_family: deriveCandidateTaskFamily(pkg.trajectory_scope.task_signature)!,
+      procedure_family: deriveCandidateProcedureFamily(nlBundle.option)!,
+      effects: pkg.declared_effects,
+      budget: { unit: "steps", limit: 10 },
+      policy_id: null,
+      policy_version: null,
+    };
+    expect((await recordHostApprovalEvidence({ evidence: op16 })).gate).toBe("pass");
     expect((await approveProceduralCandidate({
       candidate_id: identified.candidate_id,
-      actor: "domain-owner",
-      approval_ref: "appr_life_16",
+      actor: op16.actor_ref,
+      approval_ref: op16.evidence_ref,
+      policy_package: pkg,
     })).gate).toBe("pass");
 
     // Excessive declared_effects vs mandate blocks registration
@@ -272,14 +300,34 @@ describe("PR02A unified NL fulfillment, immutable merges, and scoped propagation
       idempotency_key: "idem_downstream_tool_17",
     });
     expect(toolId.gate).toBe("pass");
+    const toolHash = computeSkillPackageHash(toolFiles);
+    const opTool17: ApprovalEvidence = {
+      approval_kind: "operator",
+      evidence_ref: "host_event://stage-a-nl/appr-downstream-tool-17",
+      actor_ref: "operator://stage-a-nl/owner",
+      transition: "approval_registration",
+      candidate_id: toolId.candidate_id,
+      candidate_version: nlBundle.option.lin_version,
+      package_hash: toolHash,
+      namespace: "stage-a-nl",
+      principal_id: null,
+      task_family: deriveCandidateTaskFamily({ goal: "execute downstream read tool", applicable_scope: { allowed_effects: ["read"] } })!,
+      procedure_family: "downstream-tool",
+      effects: ["read"],
+      budget: { unit: "steps", limit: 10 },
+      policy_id: null,
+      policy_version: null,
+    };
+    expect((await recordHostApprovalEvidence({ evidence: opTool17 })).gate).toBe("pass");
     expect((await approveProceduralCandidate({
       candidate_id: toolId.candidate_id,
-      actor: "domain-owner",
-      approval_ref: "appr_downstream_tool_17",
+      actor: opTool17.actor_ref,
+      approval_ref: opTool17.evidence_ref,
+      package_files: toolFiles,
     })).gate).toBe("pass");
     expect((await registerApprovedCandidate({
       candidate_id: toolId.candidate_id,
-      package_hash: computeSkillPackageHash(toolFiles),
+      package_hash: toolHash,
       package_files: toolFiles,
       mandate: validMandate,
     })).gate).toBe("pass");
@@ -529,7 +577,7 @@ describe("PR02A unified NL fulfillment, immutable merges, and scoped propagation
         model: nlBundle.model,
         premise_ids: [],
         package_ref: "pkg://policy_nl_lineage@0.1.0",
-        approval_ref: "appr_life_16",
+        approval_ref: op16.evidence_ref,
       },
       baseline_id: "stage-a-nl",
       learning_evidence_mode: "sidecar",
@@ -873,7 +921,30 @@ describe("PR02A unified NL fulfillment, immutable merges, and scoped propagation
         namespace: "stage-a-nl",
         idempotency_key: `idem_${suffix}`,
       });
-      await approveProceduralCandidate({ candidate_id: id.candidate_id, actor: "owner", approval_ref: `appr_${suffix}` });
+      const op19: ApprovalEvidence = {
+        approval_kind: "operator",
+        evidence_ref: `host_event://stage-a-nl/appr-${suffix}`,
+        actor_ref: "operator://stage-a-nl/owner",
+        transition: "approval_registration",
+        candidate_id: id.candidate_id,
+        candidate_version: "0.1.0",
+        package_hash: pkg.provenance.normalized_policy_hash,
+        namespace: "stage-a-nl",
+        principal_id: null,
+        task_family: deriveCandidateTaskFamily(pkg.trajectory_scope.task_signature)!,
+        procedure_family: deriveCandidateProcedureFamily(b.option)!,
+        effects: pkg.declared_effects,
+        budget: { unit: "steps", limit: 10 },
+        policy_id: null,
+        policy_version: null,
+      };
+      expect((await recordHostApprovalEvidence({ evidence: op19 })).gate).toBe("pass");
+      expect((await approveProceduralCandidate({
+        candidate_id: id.candidate_id,
+        actor: op19.actor_ref,
+        approval_ref: op19.evidence_ref,
+        policy_package: pkg,
+      })).gate).toBe("pass");
       expect((await registerApprovedCandidate({
         candidate_id: id.candidate_id,
         package_hash: pkg.provenance.normalized_policy_hash,
@@ -965,5 +1036,375 @@ describe("PR02A unified NL fulfillment, immutable merges, and scoped propagation
       lin_actor: "vitest",
       status: "in",
     })).gate).toBe("blocked");
+  });
+
+  it("DEL-03 / Point 2 (0.6.0 trajectory scope): fails closed on missing context, wrong principal, and wrong task signature", async () => {
+    const pkg = makePolicyPackage({
+      policy_id: "pol_scope_check",
+      version: "0.1.0",
+      trajectory_scope: {
+        namespace: "stage-a-nl",
+        principal_id: "principal_alice",
+        task_signature: { goal: "repair incomplete markdown lineage" },
+        episode_pattern: "markdown_lineage_*",
+        proximity: ["ep_scope_src"],
+      },
+      compatible_actions: [
+        { pi_type: "natural_language", pi_ref: "pol_scope_check@v1", action_type: "ask" },
+      ],
+    });
+    const badPrincipalBundle = makeNlBundle("scope_bad_principal", "pol_scope_check@v1");
+    // subtask.context has principal_id: null while policy_package has principal_id: "principal_alice"
+    const idBadPrincipal = await identifyProceduralCandidate({
+      candidate_kind: "trajectory_policy",
+      source_kind: "trajectory",
+      source_ref: "ep_scope_src",
+      task_signature: pkg.trajectory_scope.task_signature,
+      proposed_subtask: badPrincipalBundle.subtask,
+      proposed_option: badPrincipalBundle.option,
+      proposed_model: badPrincipalBundle.model,
+      package_ref: "pkg://pol_scope_check@0.1.0",
+      evidence_mode: "sidecar",
+      namespace: "stage-a-nl",
+      idempotency_key: "idem_scope_bad_principal",
+    });
+    expect(idBadPrincipal.gate).toBe("pass");
+    const opScope: ApprovalEvidence = {
+      approval_kind: "operator",
+      evidence_ref: "host_event://scope/bad-principal",
+      actor_ref: "operator://fixture/owner",
+      transition: "approval_registration",
+      candidate_id: idBadPrincipal.candidate_id,
+      candidate_version: badPrincipalBundle.option.lin_version,
+      package_hash: pkg.provenance.normalized_policy_hash,
+      namespace: "stage-a-nl",
+      principal_id: null,
+      task_family: deriveCandidateTaskFamily(pkg.trajectory_scope.task_signature)!,
+      procedure_family: deriveCandidateProcedureFamily(badPrincipalBundle.option)!,
+      effects: pkg.declared_effects,
+      budget: { unit: "steps", limit: 10 },
+      policy_id: null,
+      policy_version: null,
+    };
+    expect((await recordHostApprovalEvidence({ evidence: opScope })).gate).toBe("pass");
+    expect((await approveProceduralCandidate({
+      candidate_id: idBadPrincipal.candidate_id,
+      actor: opScope.actor_ref,
+      approval_ref: opScope.evidence_ref,
+      policy_package: pkg,
+    })).gate).toBe("pass");
+    const regBadPrincipal = await registerApprovedCandidate({
+      candidate_id: idBadPrincipal.candidate_id,
+      package_hash: pkg.provenance.normalized_policy_hash,
+      policy_package: pkg,
+      mandate: {
+        scope: { option_ids: [badPrincipalBundle.option.option_id], allowed_effects: ["execute", "planner_ask_only"] },
+        policy_version: "stage-a-v0.6.0",
+        source_actor: "operator://fixture/owner",
+        strength: "explicit",
+        mode: "enforce",
+        budget: { max_steps: 10, max_tokens: 500 },
+      },
+    });
+    expect(regBadPrincipal.gate).toBe("blocked");
+    expect(regBadPrincipal.reason).toContain("principal_id");
+
+    // Wrong namespace MUST block
+    const wrongNsPkg = makePolicyPackage({
+      ...pkg,
+      policy_id: "pol_scope_wrong_ns",
+      trajectory_scope: { ...pkg.trajectory_scope, namespace: "other-project", principal_id: null },
+    });
+    const wrongNsReg = await registerApprovedCandidate({
+      candidate_id: idBadPrincipal.candidate_id,
+      package_hash: wrongNsPkg.provenance.normalized_policy_hash,
+      policy_package: wrongNsPkg,
+      mandate: {
+        scope: { option_ids: [badPrincipalBundle.option.option_id], allowed_effects: ["execute", "planner_ask_only"] },
+        policy_version: "stage-a-v0.6.0",
+        source_actor: "operator://fixture/owner",
+        strength: "explicit",
+        mode: "enforce",
+        budget: { max_steps: 10, max_tokens: 500 },
+      },
+    });
+    expect(wrongNsReg.gate).toBe("blocked");
+    expect(wrongNsReg.reason).toContain("namespace");
+
+    // Wrong task signature MUST block
+    const wrongTaskPkg = makePolicyPackage({
+      ...pkg,
+      policy_id: "pol_scope_wrong_task",
+      trajectory_scope: {
+        ...pkg.trajectory_scope,
+        principal_id: null,
+        task_signature: { goal: "completely different task" },
+      },
+    });
+    const wrongTaskReg = await registerApprovedCandidate({
+      candidate_id: idBadPrincipal.candidate_id,
+      package_hash: wrongTaskPkg.provenance.normalized_policy_hash,
+      policy_package: wrongTaskPkg,
+      mandate: {
+        scope: { option_ids: [badPrincipalBundle.option.option_id], allowed_effects: ["execute", "planner_ask_only"] },
+        policy_version: "stage-a-v0.6.0",
+        source_actor: "operator://fixture/owner",
+        strength: "explicit",
+        mode: "enforce",
+        budget: { max_steps: 10, max_tokens: 500 },
+      },
+    });
+    expect(wrongTaskReg.gate).toBe("blocked");
+    expect(wrongTaskReg.reason).toContain("task_signature");
+
+    // Missing required context (namespace/principal_id) fails closed
+    const missingCtxBundle = makeNlBundle("scope_missing_ctx", "pol_scope_check@v1");
+    const idMissingCtx = await identifyProceduralCandidate({
+      candidate_kind: "trajectory_policy",
+      source_kind: "trajectory",
+      source_ref: "ep_scope_src",
+      task_signature: pkg.trajectory_scope.task_signature,
+      proposed_subtask: { ...missingCtxBundle.subtask, context: {} },
+      proposed_option: missingCtxBundle.option,
+      proposed_model: missingCtxBundle.model,
+      package_ref: "pkg://pol_scope_check@0.1.0",
+      evidence_mode: "sidecar",
+      namespace: "stage-a-nl",
+      idempotency_key: "idem_scope_missing_ctx",
+    });
+    expect(idMissingCtx.gate).toBe("pass");
+    const missingCtxAppr = await approveProceduralCandidate({
+      candidate_id: idMissingCtx.candidate_id,
+      actor: "operator://fixture/owner",
+      approval_ref: "host_event://scope/missing-ctx",
+      policy_package: pkg,
+    });
+    expect(missingCtxAppr.gate).toBe("blocked");
+    expect(missingCtxAppr.reason).toContain("namespace");
+  });
+
+  it("DEL-02/03/05/06 (NL trajectory_policy): policy_auto approves bounded NL package, blocks wrong-scope/revoked/material-change, and escalates to operator", async () => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const pkg = makePolicyPackage({
+      policy_id: "pol_nl_auto",
+      version: "0.1.0",
+      compatible_actions: [
+        { pi_type: "natural_language", pi_ref: "pol_nl_auto@v1", action_type: "ask" },
+      ],
+    });
+    const nlBundle = makeNlBundle("nl_auto_ok", "pol_nl_auto@v1");
+    const taskFamily = deriveCandidateTaskFamily(pkg.trajectory_scope.task_signature)!;
+    const procedureFamily = deriveCandidateProcedureFamily(nlBundle.option)!;
+    const nlMandate: StandingMandatePolicy = {
+      policy_id: "standing_nl_auto_ask",
+      policy_version: "1.0.0",
+      issuer_ref: "operator://stage-a-nl/owner",
+      namespace: "stage-a-nl",
+      principal_id: null,
+      task_family: taskFamily,
+      procedure_family: procedureFamily,
+      allowed_effects: ["planner_ask_only"],
+      budget: { unit: "steps", limit: 10 },
+      permitted_transitions: ["approval_registration"],
+      expires_at: nowSec + 3600,
+      revoked_at: null,
+    };
+    expect((await recordStandingMandatePolicy({ policy: nlMandate })).gate).toBe("pass");
+
+    const idAuto = await identifyProceduralCandidate({
+      candidate_kind: "trajectory_policy",
+      source_kind: "trajectory",
+      source_ref: "ep_nl_auto_src",
+      task_signature: pkg.trajectory_scope.task_signature,
+      proposed_subtask: nlBundle.subtask,
+      proposed_option: nlBundle.option,
+      proposed_model: nlBundle.model,
+      package_ref: "pkg://pol_nl_auto@0.1.0",
+      evidence_mode: "sidecar",
+      namespace: "stage-a-nl",
+      idempotency_key: "idem_nl_auto_ok",
+    });
+    expect(idAuto.gate).toBe("pass");
+    const autoRef = "host_event://stage-a-nl/auto-approve-01";
+    const autoEvidence: ApprovalEvidence = {
+      approval_kind: "policy_auto",
+      evidence_ref: autoRef,
+      actor_ref: "host://stage-a-nl/policy-engine",
+      transition: "approval_registration",
+      candidate_id: idAuto.candidate_id,
+      candidate_version: "0.1.0",
+      package_hash: pkg.provenance.normalized_policy_hash,
+      namespace: "stage-a-nl",
+      principal_id: null,
+      task_family: taskFamily,
+      procedure_family: procedureFamily,
+      effects: ["planner_ask_only"],
+      budget: { unit: "steps", limit: 10 },
+      policy_id: nlMandate.policy_id,
+      policy_version: nlMandate.policy_version,
+    };
+    expect((await recordHostApprovalEvidence({ evidence: autoEvidence })).gate).toBe("pass");
+    const approved = await approveProceduralCandidate({
+      candidate_id: idAuto.candidate_id,
+      actor: "host://stage-a-nl/policy-engine",
+      approval_ref: autoRef,
+      policy_package: pkg,
+    });
+    expect(approved).toMatchObject({
+      gate: "pass",
+      reused: false,
+      approval_kind: "policy_auto",
+      policy_id: nlMandate.policy_id,
+      policy_version: nlMandate.policy_version,
+    });
+    // Replay returns reused without duplicate approval
+    expect(await approveProceduralCandidate({
+      candidate_id: idAuto.candidate_id,
+      actor: "host://stage-a-nl/policy-engine",
+      approval_ref: autoRef,
+      policy_package: pkg,
+    })).toMatchObject({ gate: "pass", reused: true, approval_event_id: approved.approval_event_id });
+
+    const regRes = await registerApprovedCandidate({
+      candidate_id: idAuto.candidate_id,
+      package_hash: pkg.provenance.normalized_policy_hash,
+      policy_package: pkg,
+      mandate: {
+        scope: { option_ids: [nlBundle.option.option_id], allowed_effects: ["planner_ask_only"] },
+        policy_version: "stage-a-v0.6.0",
+        source_actor: "operator://stage-a-nl/owner",
+        strength: "explicit",
+        mode: "enforce",
+        budget: { max_steps: 10, max_tokens: 500 },
+      },
+    });
+    expect(regRes).toMatchObject({ gate: "pass", approval_kind: "policy_auto" });
+
+    // Wrong-scope standing policy (different namespace) MUST block policy_auto
+    const wrongNsPolicy: StandingMandatePolicy = {
+      ...nlMandate,
+      policy_id: "standing_nl_auto_wrong_ns",
+      namespace: "other-namespace",
+    };
+    expect((await recordStandingMandatePolicy({ policy: wrongNsPolicy })).gate).toBe("pass");
+    const pkgWs = makePolicyPackage({
+      policy_id: "pol_nl_auto",
+      version: "0.1.5",
+      compatible_actions: [
+        { pi_type: "natural_language", pi_ref: "pol_nl_auto@v1", action_type: "ask" },
+      ],
+    });
+    const nlBundleWs = makeNlBundle("nl_auto_wrong_ns", "pol_nl_auto@v1");
+    nlBundleWs.option.lin_version = "0.1.5";
+    nlBundleWs.model.lin_version = "0.1.5";
+    const idWs = await identifyProceduralCandidate({
+      candidate_kind: "trajectory_policy",
+      source_kind: "trajectory",
+      source_ref: "ep_nl_auto_src_ws",
+      task_signature: pkgWs.trajectory_scope.task_signature,
+      proposed_subtask: nlBundleWs.subtask,
+      proposed_option: nlBundleWs.option,
+      proposed_model: nlBundleWs.model,
+      package_ref: "pkg://pol_nl_auto@0.1.5",
+      evidence_mode: "sidecar",
+      namespace: "stage-a-nl",
+      idempotency_key: "idem_nl_auto_wrong_ns",
+    });
+    const wsRef = "host_event://stage-a-nl/auto-approve-wrong-ns";
+    await recordHostApprovalEvidence({
+      evidence: {
+        ...autoEvidence,
+        evidence_ref: wsRef,
+        candidate_id: idWs.candidate_id,
+        candidate_version: "0.1.5",
+        package_hash: pkgWs.provenance.normalized_policy_hash,
+        policy_id: wrongNsPolicy.policy_id,
+      },
+    });
+    const wsRes = await approveProceduralCandidate({
+      candidate_id: idWs.candidate_id,
+      actor: "host://stage-a-nl/policy-engine",
+      approval_ref: wsRef,
+      policy_package: pkgWs,
+    });
+    expect(wsRes.gate).toBe("blocked");
+    expect(wsRes.reason).toContain("policy_namespace_not_covered");
+
+    // DEL-05 / DEL-06: Revoked standing policy blocks new NL policy_auto; operator escalation succeeds
+    expect((await revokeStandingMandatePolicy({
+      policy_id: nlMandate.policy_id,
+      policy_version: nlMandate.policy_version,
+      actor_ref: "operator://stage-a-nl/owner",
+      reason: "revoke NL auto policy",
+    })).gate).toBe("pass");
+    const pkg2 = makePolicyPackage({
+      policy_id: "pol_nl_auto",
+      version: "0.2.0",
+      compatible_actions: [
+        { pi_type: "natural_language", pi_ref: "pol_nl_auto@v1", action_type: "ask" },
+      ],
+    });
+    const nlBundle2 = makeNlBundle("nl_auto_revoked", "pol_nl_auto@v1");
+    nlBundle2.option.lin_version = "0.2.0";
+    nlBundle2.model.lin_version = "0.2.0";
+    const idRev = await identifyProceduralCandidate({
+      candidate_kind: "trajectory_policy",
+      source_kind: "trajectory",
+      source_ref: "ep_nl_auto_src_2",
+      task_signature: pkg2.trajectory_scope.task_signature,
+      proposed_subtask: nlBundle2.subtask,
+      proposed_option: nlBundle2.option,
+      proposed_model: nlBundle2.model,
+      package_ref: "pkg://pol_nl_auto@0.2.0",
+      evidence_mode: "sidecar",
+      namespace: "stage-a-nl",
+      idempotency_key: "idem_nl_auto_revoked",
+    });
+    const revRef = "host_event://stage-a-nl/auto-approve-revoked";
+    await recordHostApprovalEvidence({
+      evidence: {
+        ...autoEvidence,
+        evidence_ref: revRef,
+        candidate_id: idRev.candidate_id,
+        candidate_version: "0.2.0",
+        package_hash: pkg2.provenance.normalized_policy_hash,
+      },
+    });
+    const revRes = await approveProceduralCandidate({
+      candidate_id: idRev.candidate_id,
+      actor: "host://stage-a-nl/policy-engine",
+      approval_ref: revRef,
+      policy_package: pkg2,
+    });
+    expect(revRes.gate).toBe("blocked");
+    expect(revRes.reason).toContain("policy_revoked");
+
+    // Escalate to operator approval
+    const escRef = "host_event://stage-a-nl/operator-escalation-02";
+    await recordHostApprovalEvidence({
+      evidence: {
+        approval_kind: "operator",
+        evidence_ref: escRef,
+        actor_ref: "operator://stage-a-nl/owner",
+        transition: "approval_registration",
+        candidate_id: idRev.candidate_id,
+        candidate_version: "0.2.0",
+        package_hash: pkg2.provenance.normalized_policy_hash,
+        namespace: "stage-a-nl",
+        principal_id: null,
+        task_family: taskFamily,
+        procedure_family: procedureFamily,
+        effects: ["planner_ask_only"],
+        budget: { unit: "steps", limit: 10 },
+        policy_id: null,
+        policy_version: null,
+      },
+    });
+    expect((await approveProceduralCandidate({
+      candidate_id: idRev.candidate_id,
+      actor: "operator://stage-a-nl/owner",
+      approval_ref: escRef,
+      policy_package: pkg2,
+    })).gate).toBe("pass");
   });
 });

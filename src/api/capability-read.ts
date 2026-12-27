@@ -2,7 +2,13 @@ import { getMemoryClient } from "../memory/client";
 import type { ModelRow, OptionRow } from "../memory/assets";
 import type { FactRow } from "../memory/mnesticClient";
 import {
+  APPROVAL_KINDS,
+  type ApprovalKind,
+} from "../datastore/evidence-envelope";
+import {
   fulfillmentForPiType,
+  projectModelCalibration,
+  type ModelCalibrationProjection,
   type OptionFulfillment,
 } from "../runtime/learning-contracts";
 import {
@@ -21,6 +27,10 @@ export interface ActiveCapabilityMetadata {
   lin_version: string;
   policy_version: string | null;
   declared_effects: string[];
+  approval_kind: ApprovalKind | null;
+  standing_policy_id: string | null;
+  standing_policy_version: string | null;
+  calibration: ModelCalibrationProjection;
   status: "active_release";
   asset_status: string;
   active_release_id: string;
@@ -41,6 +51,10 @@ export interface CapabilityHistoryEntry {
   asset_status: string;
   model_status: string | null;
   active_release_id: string | null;
+  approval_kind: ApprovalKind | null;
+  standing_policy_id: string | null;
+  standing_policy_version: string | null;
+  calibration: ModelCalibrationProjection | null;
   parent_option_id: string | null;
   parent_version: string | null;
   origin_event_id: string | null;
@@ -59,12 +73,21 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function governanceEventsForOption(facts: readonly FactRow[], optionId: string): CapabilityHistoryEntry["events"] {
+  const candidateIdsForOption = new Set<string>();
+  for (const row of facts) {
+    if (!isTrustedLifecycleFact(row, "candidate_register")) continue;
+    const args = Array.isArray(row.args) ? row.args.map(String) : [];
+    if (args[2] === optionId && args[1]) {
+      candidateIdsForOption.add(args[1]);
+    }
+  }
   const matched: CapabilityHistoryEntry["events"] = [];
   for (const row of facts) {
     if (!isTrustedLifecycleFact(row)) continue;
     const args = Array.isArray(row.args) ? row.args.map(String) : [];
     const action = args[0] ?? "";
     const referencesOption =
+      (action === "candidate_approve" && Boolean(args[1]) && candidateIdsForOption.has(args[1]!)) ||
       (action === "candidate_register" && args[2] === optionId) ||
       (action === "capability_settle" && args[1] === optionId) ||
       (action === "active_release" && args[2] === optionId) ||
@@ -87,6 +110,10 @@ function extractModelMetadata(model: ModelRow | undefined): {
   policy_version: string | null;
   declared_effects: string[];
   namespace: string | null;
+  approval_kind: ApprovalKind | null;
+  standing_policy_id: string | null;
+  standing_policy_version: string | null;
+  calibration: ModelCalibrationProjection | null;
 } {
   const spec = model && isRecord(model.evidence_spec) ? model.evidence_spec : {};
   const policyVersion = typeof spec.policy_version === "string" ? spec.policy_version : null;
@@ -94,7 +121,23 @@ function extractModelMetadata(model: ModelRow | undefined): {
     ? spec.declared_effects.filter((v): v is string => typeof v === "string")
     : [];
   const namespace = typeof spec.namespace === "string" ? spec.namespace : null;
-  return { policy_version: policyVersion, declared_effects: declaredEffects, namespace };
+  const approvalKind =
+    typeof spec.approval_kind === "string" && (APPROVAL_KINDS as readonly string[]).includes(spec.approval_kind)
+      ? (spec.approval_kind as ApprovalKind)
+      : null;
+  const standingPolicyId = typeof spec.standing_policy_id === "string" ? spec.standing_policy_id : null;
+  const standingPolicyVersion =
+    typeof spec.standing_policy_version === "string" ? spec.standing_policy_version : null;
+  const calibration = model ? projectModelCalibration(model) : null;
+  return {
+    policy_version: policyVersion,
+    declared_effects: declaredEffects,
+    namespace,
+    approval_kind: approvalKind,
+    standing_policy_id: standingPolicyId,
+    standing_policy_version: standingPolicyVersion,
+    calibration,
+  };
 }
 
 /**
@@ -148,6 +191,10 @@ export async function listActiveCapabilityMetadata(filter?: {
       lin_version: option.lin_version,
       policy_version: meta.policy_version,
       declared_effects: meta.declared_effects,
+      approval_kind: meta.approval_kind,
+      standing_policy_id: meta.standing_policy_id,
+      standing_policy_version: meta.standing_policy_version,
+      calibration: meta.calibration!,
       status: "active_release",
       asset_status: option.status,
       active_release_id: String(fact.id),
@@ -193,6 +240,7 @@ export async function listCapabilityHistory(optionId?: string): Promise<Capabili
   return targetOptions
     .map((option) => {
       const model = modelMap.get(option.model_binding);
+      const meta = extractModelMetadata(model);
       return {
         option_id: option.option_id,
         model_id: option.model_binding,
@@ -204,6 +252,10 @@ export async function listCapabilityHistory(optionId?: string): Promise<Capabili
         asset_status: option.status,
         model_status: model?.status ?? null,
         active_release_id: option.status === "settled" ? (activeReleaseByOption.get(option.option_id) ?? null) : null,
+        approval_kind: meta.approval_kind,
+        standing_policy_id: meta.standing_policy_id,
+        standing_policy_version: meta.standing_policy_version,
+        calibration: meta.calibration,
         parent_option_id: option.parent_option_id ?? null,
         parent_version: option.parent_version ?? null,
         origin_event_id: option.origin_event_id ?? null,

@@ -15,7 +15,10 @@ const {
   activateCapabilityRelease,
   approveProceduralCandidate,
   computeSkillPackageHash,
+  deriveCandidateProcedureFamily,
+  deriveCandidateTaskFamily,
   identifyProceduralCandidate,
+  recordHostApprovalEvidence,
   registerApprovedCandidate,
   revokeCapability,
   settleCapability,
@@ -258,11 +261,32 @@ async function main() {
     })).gate, "blocked");
     assert.equal((await executeOptionMemoryTool("propose_option", option)).gate, "blocked");
 
-    // 2. Approve, reject content_hash substitution, then register atomically
+    // 2. Approve via persisted host_event evidence, reject content_hash substitution, then register atomically
+    const approvalRef = "host_event://stage-a-accept/appr-accept-v1";
+    const approvalActor = "operator://stage-a-accept/owner";
+    assert.equal((await recordHostApprovalEvidence({
+      evidence: {
+        approval_kind: "operator",
+        evidence_ref: approvalRef,
+        actor_ref: approvalActor,
+        transition: "approval_registration",
+        candidate_id: identified.candidate_id,
+        candidate_version: option.lin_version,
+        package_hash: packageHash,
+        namespace: "stage-a-accept",
+        principal_id: null,
+        task_family: deriveCandidateTaskFamily({ goal: subtask.goal, applicable_scope: { allowed_effects: ["read"] } }),
+        procedure_family: deriveCandidateProcedureFamily(option),
+        effects: ["read"],
+        budget: { unit: "steps", limit: 20 },
+        policy_id: null,
+        policy_version: null,
+      },
+    })).gate, "pass");
     const approved = await approveProceduralCandidate({
       candidate_id: identified.candidate_id,
-      actor: "domain-owner",
-      approval_ref: "appr_accept_v1",
+      actor: approvalActor,
+      approval_ref: approvalRef,
     });
     assert.equal(approved.gate, "pass");
     assert.equal((await registerApprovedCandidate({
@@ -342,7 +366,7 @@ async function main() {
         model,
         premise_ids: [],
         package_ref: SKILL_DIR,
-        approval_ref: "appr_accept_v1",
+        approval_ref: approvalRef,
       },
       baseline_id: "stage-a-accept",
       learning_evidence_mode: "sidecar",
@@ -409,8 +433,8 @@ async function main() {
 
     assert.equal((await approveProceduralCandidate({
       candidate_id: identified.candidate_id,
-      actor: "domain-owner",
-      approval_ref: "appr_accept_v1",
+      actor: approvalActor,
+      approval_ref: approvalRef,
     })).reused, true);
     assert.equal((await registerApprovedCandidate({
       candidate_id: identified.candidate_id,
@@ -475,19 +499,46 @@ async function main() {
         option_id: "opt_accept_nl_v1",
         subtask_binding: "subtask_accept_nl",
         model_binding: "model_accept_nl_v1",
+        lin_version: "0.1.0",
         pi_type: "natural_language",
         pi_ref: "pol_accept_nl@v1",
         beta_output_schema: { type: "object", required: ["decision"] },
         input_schema: { type: "object" },
       },
-      proposed_model: { ...model, model_id: "model_accept_nl_v1", option_id: "opt_accept_nl_v1" },
+      proposed_model: { ...model, model_id: "model_accept_nl_v1", option_id: "opt_accept_nl_v1", lin_version: "0.1.0" },
       package_ref: "pkg://pol_accept_nl@0.1.0",
       evidence_mode: "sidecar",
       namespace: "stage-a-accept",
       idempotency_key: "idem_accept_nl_v1",
     });
     assert.equal(nlId.gate, "pass");
-    await approveProceduralCandidate({ candidate_id: nlId.candidate_id, actor: "owner", approval_ref: "appr_accept_nl" });
+    const nlApprovalRef = "host_event://stage-a-accept/appr-accept-nl";
+    const nlApprovalActor = "operator://stage-a-accept/owner";
+    assert.equal((await recordHostApprovalEvidence({
+      evidence: {
+        approval_kind: "operator",
+        evidence_ref: nlApprovalRef,
+        actor_ref: nlApprovalActor,
+        transition: "approval_registration",
+        candidate_id: nlId.candidate_id,
+        candidate_version: "0.1.0",
+        package_hash: nlPkg.provenance.normalized_policy_hash,
+        namespace: "stage-a-accept",
+        principal_id: null,
+        task_family: deriveCandidateTaskFamily(nlBase.trajectory_scope.task_signature),
+        procedure_family: "pol_accept_nl",
+        effects: nlBase.declared_effects,
+        budget: { unit: "steps", limit: 10 },
+        policy_id: null,
+        policy_version: null,
+      },
+    })).gate, "pass");
+    assert.equal((await approveProceduralCandidate({
+      candidate_id: nlId.candidate_id,
+      actor: nlApprovalActor,
+      approval_ref: nlApprovalRef,
+      policy_package: nlPkg,
+    })).gate, "pass");
     const nlMandate = {
       scope: {
         option_ids: ["opt_accept_nl_v1"],
@@ -581,7 +632,7 @@ async function main() {
       gate: "pass",
       verifiedAt: new Date().toISOString(),
       endpoint: server.endpoint,
-      specVersion: "0.5.1",
+      specVersion: "0.6.0",
       checks: {
         unapproved_and_bypass_blocked: true,
         content_hash_rejected_package_hash_verified: true,
@@ -596,14 +647,18 @@ async function main() {
       },
       ids: {
         candidateId: identified.candidate_id,
+        approvalEventId: approved.approval_event_id,
+        approvalRef,
         optionId: option.option_id,
         modelId: model.model_id,
         optionEventId,
         settleEventId: settled.event_id,
+        verdictKeys: settled.verdict_keys,
         releaseEventId: released.release_id,
         revokeEventId: revoked.event_id,
         demotionEventId: revoked.demotion_event_id,
         nlCandidateId: nlId.candidate_id,
+        nlApprovalRef,
       },
     };
     writeFileSync(resolve(".data/stage-a-lifecycle-acceptance-result.json"), JSON.stringify(result, null, 2), "utf8");
