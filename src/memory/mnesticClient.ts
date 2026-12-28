@@ -612,6 +612,11 @@ export class MnesticClient {
     return this.listAssetByField("memory_source_links", MEMORY_SOURCE_LINK_COLUMNS, "fact_id", id);
   }
 
+  /** Line 2 projection read: every fact → chunk evidence link, for Recall backlinks and lineage queries. */
+  async listMemorySourceLinks(): Promise<NamedRows> {
+    return this.execute(`?[${MEMORY_SOURCE_LINK_COLUMNS.join(", ")}] := *memory_source_links{${MEMORY_SOURCE_LINK_COLUMNS.join(", ")}}`);
+  }
+
   async putMemoryRecallEvent(row: MemoryRecallEventRow): Promise<void> {
     await this.putAssetRows("memory_recall_events", "recall_id", MEMORY_RECALL_EVENT_COLUMNS, [row]);
   }

@@ -4,7 +4,7 @@ canonical: docs/stage-a-contracts.md
 translation_of: docs/stage-a-contracts.zh-CN.md
 translation_status: draft
 owner: Line 2 (S6/S7/S8 evidence sections); S1–S5 are owned by the lifecycle ADR
-spec_version: 0.7.0
+spec_version: 0.7.1
 status: in_iteration
 change_control: Follow devNotes/stage-a/iterative-testing.md
 source_commit: fe2bb46
@@ -24,7 +24,7 @@ This document defines how evidence is described and checked before it may influe
 | Contract | Purpose | Owner | Authority | State |
 |---|---|---|---|---|
 | S1 | Procedural candidate row (schema 14) | Line 1 | [ADR §4](lifecycle-learning-adr.md) | Schema and validators implemented in PR01A |
-| S2 | Read-only capability metadata and history | Line 1; Line 2 consumes it for recall | [ADR §3.2](lifecycle-learning-adr.md) | Planned, PR02A/B |
+| S2 | Read-only capability metadata and history | Line 1; Line 2 consumes it for recall | [ADR §3.2](lifecycle-learning-adr.md); recall annotations in [Section 5B](#5b-s2-recall-annotations-pr02b-071) | Projection implemented in PR02A; recall join and annotations in PR02B |
 | S3 | Separation of calibration, execution flow, and declarative residue | Line 1 (ADR) | [ADR §3.2](lifecycle-learning-adr.md) | Guard fixtures planned, PR02A/B |
 | S4 | Governed execution outcomes | Line 1 | [ADR §3.2](lifecycle-learning-adr.md) | Planned, PR03A/B |
 | S5 | Governance event-chain read projection | Line 1 semantics; Line 2 reads | [ADR §3.2](lifecycle-learning-adr.md) | Design only; Stage B |
@@ -45,6 +45,7 @@ S7 and S8 are payload contracts, not new asset families. No observation, prefere
 | Fixed Horn rules | `fixed-horn-v0.1` | `src/runtime/learning-contracts.ts` |
 | Classifier | `observation-classifier-contract-v0.1` | Fixture label only. No classifier exists; PR03B must record an approved version. |
 | Learning contracts | `0.5.1` | `src/runtime/learning-contracts.ts` |
+| Recall annotations | `s2-recall-annotations-v0.6.0` | `src/api/memory-recall.ts` (`PROCEDURAL_RECALL_ANNOTATION_VERSION`) |
 
 ## 2. S6: controlled ingestion
 
@@ -214,6 +215,71 @@ S7 and S8 preserve composition evidence without adding a Chain asset, a Planner 
 
 Canonical FLOW-01–08 scenarios live in [procedural-options-tests.md](../devNotes/stage-a/procedural-options-tests.md). They are planned scenarios, not current passing evidence.
 
+## 5B. S2 recall annotations (PR02B, 0.7.1)
+
+Recall reads the S2 projection; it does not own lifecycle state. `bridge_recall` gains one optional, additive argument, `include_procedural`. The host tool count and Recall strategy version (`keyword-recall-v2`) are unchanged, and recall IDs are unchanged when the flag is absent.
+
+**Live join.** With `include_procedural=true`, every recall calls `listActiveCapabilityMetadata()` and reads Models at that moment. Recall writes no status copy, cache table, or shadow row. A capability is included only when its registered `evidence_spec.namespace` equals the requested namespace; a missing namespace is out of scope.
+
+**Replay.** A repeated recall for the same session, message, and query returns its stored response, but capability items are first checked against the live projection. Revoked, dormant, or superseded releases are dropped from the replay. Newly released capabilities are not added to an old message.
+
+**Record classes.** Every item carries `record_class`:
+
+| Item | `record_class` |
+|---|---|
+| Markdown chunk | `document_projection` |
+| Fact with status `in` | `active_declarative` |
+| Fact with status `contested` | `contested_declarative` |
+| Other fact status, only with `allow_history` | `historical_declarative` |
+| Released capability (settled Option and Model with an active release) | `released_procedural` |
+
+There is no candidate class. Procedural and declarative candidates are never projected by Recall, so an observed or prompt-approved candidate cannot appear as an active memory or capability. `allow_history` never widens procedural recall; revoked and dormant history is read through `listCapabilityHistory`.
+
+**Layer `meta` facts are not declarative memory.** Lifecycle, settlement, event, and conflict bookkeeping rows (`layer: "meta"`) are excluded from fact recall, including with `allow_history` (S3, LIFE-07, LIFE-13).
+
+**Capability annotation.** A `capability` item has a `procedural` object with exactly these fields:
+
+| Field | Meaning |
+|---|---|
+| `annotation_version` | `s2-recall-annotations-v0.6.0` |
+| `capability_key`, `option_id`, `model_id`, `lin_version` | Released identity and exact version |
+| `fulfillment`, `pi_type`, `pi_ref`, `policy_id`, `policy_version`, `package_hash`, `declared_effects` | How it is fulfilled; hashes, never bodies |
+| `asset_status`, `release_ref` | Current asset status and the active-release fact ID |
+| `eligibility` | `basis: "settled_active_release"`, `release_ref`, `settlement_ref`: why this version is currently recallable |
+| `evaluation` | `settlement_ref`, `learning_run_id`, `candidate_version`, `evaluation_episode_id`, `evaluation_event_id` from the trusted `capability_settle` record. The arbiter is not projected. |
+| `merge_lineage` | For merged trajectory policies: sorted `parent_policies` (`policy_id`, `policy_version`), `material_changes`, `requires_reevaluation`. `null` otherwise. |
+| `approval` | `approval_kind` (`operator` or `policy_auto`), `approval_ref`, `standing_policy_id`, `standing_policy_version`. References only. |
+| `lineage` | `parent_option_id`, `parent_version`, `origin_event_id` |
+| `source_links` | `candidate_id`, `source_kind`, `source_ref`, `source_episode_ids`, and the source `evidence_mode` from the candidate row. Provenance only; native evaluation never rewrites the source evidence mode. A merge's `merge:` marker is lineage and is not listed as a source episode. |
+| `justification_refs` | The Model's J records. Kept separate from source links and from `release_ref`. |
+| `execution_authority` | Always `"none"`. Seeing a capability never authorizes running it. |
+
+The annotation never contains implementation or package bodies, schemas, mandate or standing-policy bodies, budgets, approved actor or principal identity, calibration measurements, or raw source payloads. `recall-annotations.json` lists the forbidden keys and strings that tests check.
+
+**Declarative lineage.** Fact items carry a `declarative` object and chunk items a `document` object. Source links, J, and ≺ stay in separate fields:
+
+| Object | Field | Meaning |
+|---|---|---|
+| `declarative` | `source_links` | Evidence backlinks from `memory_source_links`: `link_ref`, `relation` (`source`, `support`, `contradict`), `chunk_version_id`, `document_id`, `memory_uri`, `document_status`. Only chunks whose document is in the requested namespace. |
+| `declarative` | `justification` | J: `premise_ids` and `rule_id` of the fact |
+| `declarative` | `revision_chain` | ≺: retract/restore revision events on the fact (`revision_ref`, `action`, `root_ref`, `at`), oldest first. The acting identity is omitted. |
+| `document` | `revision_chain` | ≺: the document's `supersedes` chain, oldest to newest, within one namespace |
+| `document` | `fact_backlinks` | Facts that cite this chunk version (`link_ref`, `fact_id`, `relation`) |
+
+Source/revision-chain queries, all namespace-scoped and read-only: `getDocumentRevisionChain(documentId, namespace)`, `getFactLineage(factId, namespace)` (returns `null` for `meta` rows), and `listChunkFactBacklinks(chunkVersionId, namespace)`. They are exported from `src/api/memory-recall.ts`, and the Line 2 client method `listMemorySourceLinks()` was added to `src/memory/mnesticClient.ts`.
+
+**Deferred: needs work that does not exist yet.** These parts of #4 cannot be implemented or tested until other packages land. The reviewer must confirm the deferrals.
+
+| Item from #4 | Why it is deferred | Expected owner |
+|---|---|---|
+| Fixtures distinguishing FactCandidates | No FactCandidate type or S6 ingestion exists yet | PR03B / PR04B |
+| Hidden audit candidates versus actor-visible procedures | Prequential fan-out audit is not implemented | PR04A, then a Recall follow-up |
+| `dormant`, `verified`, and `contested` procedural states | No code sets these states; revoke produces `revoked` | Line 1 lifecycle, then a Recall follow-up |
+| Audit, verdict, and propagation lineage beyond the settlement record | No persisted audit/verdict rows beyond `capability_settle` and the demotion index | PR04A / PR04B |
+| `memory_why` export | Stage B interface | Stage B |
+
+Recall shows only currently released versions, so demoted or revoked capabilities are absent rather than annotated; their reasons stay in `listCapabilityHistory`.
+
 ## 6. Fixtures and tests
 
 All fixtures are synthetic and live in `tests/fixtures/stage-a/`.
@@ -233,6 +299,7 @@ All fixtures are synthetic and live in `tests/fixtures/stage-a/`.
 | Propagation and rules | `propagation`, `invalid-rule` | HORN-00 |
 | Retrieval | `retrieval-paraphrases` | Structural filters for RET-01/02 |
 | Delegated authority | `delegated-authority` | DEL-01, DEL-03 |
+| Recall annotations | `recall-annotations` | Recall side of LIFE-05, LIFE-06, LIFE-12–20, and DEL-02 (`operator` and `policy_auto`; `implementation` and `natural_language`; policy merges; negative cases); declarative source/revision-chain lineage and queries; S2 history fixtures. In `tests/procedural-recall.test.ts` |
 
 The audit, merge, propagation, and retrieval fixtures define expected results for PR03 and PR04. Their tests check that the data is consistent and passes the PR01A validators. They do not show that fan-out, merging, propagation, or retrieval works.
 
@@ -266,6 +333,23 @@ Follow [iterative testing](../devNotes/stage-a/iterative-testing.md):
 | 7 | Follow-up review of `fcce671`: REV-05–07 added; 3 of 94 focused tests failed (sensitive `source_event_id`/`principal_id`/`influenced_by_fact_ids` accepted, omitting `observation_kind` skipped the observation check, other accepted payload shapes not scanned) | Defect found by review | Fixed in 0.6.4 |
 | 8 | `tsc --noEmit` clean; focused 94/94; full suite 40 files / 238 tests passed (2026-12-23, Windows, Node 24.11.1) | — | No existing expectation changed |
 
+PR02B iterations (`tests/procedural-recall.test.ts`):
+
+| Iteration | Result | Classification | Action |
+|---|---|---|---|
+| P1 | First focused run: 2 of 3 passed; the lineage test returned 2 capabilities for one key | Fixture bug: keyword recall is partial-match, so another test's "note" capability also scored | Scoped assertions to each test's own capability keys and Option IDs; S2 behavior unchanged |
+| P2 | Added the isolated RocksDB restart test; focused 4/4 passed | — | — |
+| P3 | Same 4 tests against the unchanged `memory-recall.ts` from `main`: 4 of 4 failed (no capability items returned) | Expected failure | Confirms the tests depend on section 5B |
+| P4 | Guard checks: disabling the `meta`-layer filter made LIFE-13 fail with a `gov_release_*` fact labelled `active_declarative`; disabling replay revalidation made both LIFE-05 tests fail with a revoked capability returned on replay | Confirms the tests detect both defects | Guards restored |
+| P5 | `pnpm build` clean; full suite first run 258/259 (MIG-03 failed); MIG-03 passed alone with and without this change; second full run 43 files / 259 tests passed (2026-12-28, Windows) | Intermittent, unrelated to recall | No expectation changed; reported to the reviewer |
+| P6 | Added recall tests for a `policy_auto` release (DEL-02), a `natural_language` release (LIFE-16/17), and scoped demotion (LIFE-19/20); extended the fixture's forbidden keys and strings for standing-policy bodies, the policy-engine actor, and NL policy bodies. Focused 7/7 passed on the first run | — | No implementation change was needed |
+| P7 | Because the new tests passed at once, four defects were planted in `memory-recall.ts` one at a time: NL fulfillment reported as `implementation` (NL test failed); `policy_auto` reported as `operator` (DEL-02 test failed); approver actor and budget copied into the annotation (4 tests failed, including all three new ones); a per-namespace cached capability list in place of the live read (7 of 7 failed) | Confirms the tests detect each defect | File restored byte-for-byte |
+| P8 | `pnpm build` clean; full suite 43 files / 262 tests passed (2026-12-28, Windows) | — | — |
+| P9 | Added declarative lineage, capability `eligibility`/`evaluation`/`merge_lineage`/source `evidence_mode`, the three chain queries, and tests for the package-manager revision scenario, a released policy merge, negative cases (prompt-only, partial mixed, hash mismatch, sidecar-only, rejected), and S2 history. First run 9/10: the merge proposal reported `material_changes: ["trajectory_scope"]` | Fixture behavior, not a defect: each package's `trajectory_scope.proximity` lists its own episodes, which is a material change | Kept the scenario and asserted the real result, including `requires_reevaluation: true` before the native reevaluation |
+| P10 | Inspection of the merged capability showed the merge marker `merge:pol_a@0.1.0+pol_b@0.1.0` inside `source_episode_ids`, because registration adds a trajectory candidate's `source_ref` to its source episodes | Changed understanding: the marker is merge lineage, not an observed episode | Recall filters `merge:` entries from `source_episode_ids` (they appear in `merge_lineage`); test asserts the exact episode list. Reported to Line 1 as an open item |
+| P11 | Seven planted defects, one at a time: no fact backlinks, actor in revision entries, no evaluation refs, no merge lineage, revision chain not followed forward, backlinks ignoring namespace, merge marker listed as an episode. Each failed its targeted test | Confirms the tests detect each defect | File restored byte for byte |
+| P12 | `pnpm build` clean; focused 10/10. Full suite: 265/265 on three of five runs; MIG-01/MIG-03 failed on the others with `EBUSY … stage-a-migration-test-*/data/LOCK`. On clean `main` the same failure occurred in 3 of 3 full runs (2026-12-28, Windows) | Pre-existing environmental failure in the PR01A migration test's own RocksDB cleanup, unrelated to recall | No expectation changed; reported to the reviewer |
+
 ### Review log
 
 | PR | Merge SHA | Author evidence | Independent reproduction | Decision | Post-merge result |
@@ -284,9 +368,23 @@ Open for PR01B:
 
 Deferred to PR03B: the normalized evidence-field registry for effect predicates.
 
+Open for PR02B (#4):
+
+- Test file ownership: `devNotes/stage-a/README.md` lists `tests/procedural-recall.test.ts` under Line 1, while the PR02B issue assigns it to Line 2. The reviewer must align the ownership map.
+- `include_procedural` adds an optional argument to `bridge_recall` in `src/api/bridge-contracts.ts`, which no line owns explicitly. It is additive, but it is a public tool-argument change and needs reviewer approval.
+- Replay semantics in section 5B (revalidate stored capability items, do not add new ones) need reviewer confirmation.
+- Excluding all `layer: "meta"` facts from declarative recall is broader than lifecycle facts alone. The reviewer must confirm no host relies on recalling `meta` rows.
+- Merge parents are persisted only in the deterministic `merge:<policy>@<version>+…` candidate `source_ref`, which Recall parses. A structured `parent_policy_refs` field on the registered Model would be sturdier; that is a Line 1 change.
+- Registration adds a trajectory candidate's `source_ref` to `source_episode_ids`, so merged Models list the `merge:` marker as a source episode. Recall filters it; Line 1 should confirm whether settlement's source-episode checks should also ignore it.
+- `src/memory/mnesticClient.ts` gains `listMemorySourceLinks()`. It is a projection read, which the ownership map assigns to Line 2, but the file is shared.
+- MIG-01/MIG-03 fail intermittently on Windows with `EBUSY` on the migration test's own RocksDB `LOCK` file, also on clean `main`. Line 1 owns that test.
+- The deferred items in section 5B need reviewer confirmation.
+
 Not provided by PR01B: connectors, a classifier, ingestion, storage, prompts, learning decisions, or capability certification.
 
 ## Change log
+
+- **0.7.1 (2026-12-28, PR02B #4):** Added section 5B: `bridge_recall(include_procedural)` live S2 join with namespace scoping, `record_class` on every recall item, metadata-only capability annotation with separate source links and J references and `execution_authority: "none"`, replay revalidation of capability items, and exclusion of `layer: "meta"` facts from declarative recall. Added capability `eligibility`, `evaluation`, `merge_lineage`, `policy_id`, and source `evidence_mode`; declarative `source_links`/J/≺ lineage on fact and chunk items; `getDocumentRevisionChain`, `getFactLineage`, and `listChunkFactBacklinks`; and the deferral table. Added `recall-annotations.json` and `tests/procedural-recall.test.ts`, covering operator and `policy_auto` approval, implementation and natural-language fulfillment, version and merge lineage, scoped demotion, negative cases, S2 history, the package-manager revision scenario, and isolated RocksDB restarts. PR02B test iterations P1–P12. Pending experienced review; no acceptance claim.
 
 - **0.7.0 (2026-12-24):** Added S7/S8 Option-flow and dynamic Planner execution evidence, nested STOMP lineage, OptionExecutor pending/resume semantics, generic Scheduler boundaries, independent parent/child verdicts, fixed-flow zero-LLM accounting, and FLOW-01–08 references. Kept Schema 14 and candidate components unchanged. Planning only; no implementation or acceptance claim.
 

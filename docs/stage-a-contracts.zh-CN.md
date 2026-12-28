@@ -4,7 +4,7 @@ canonical: docs/stage-a-contracts.md
 translation_of: docs/stage-a-contracts.md
 translation_status: draft
 owner: 线 2（S6/S7/S8 证据章节）；S1–S5 由生命周期 ADR 负责
-spec_version: 0.7.0
+spec_version: 0.7.1
 status: in_iteration
 change_control: 遵循 devNotes/stage-a/iterative-testing.md
 source_commit: fe2bb46
@@ -24,7 +24,7 @@ reviewed_at: pending
 | 契约 | 用途 | 负责方 | 权威来源 | 状态 |
 |---|---|---|---|---|
 | S1 | 程序性候选行（schema 14） | 线 1 | [ADR §4](lifecycle-learning-adr.md) | schema 与校验器已在 PR01A 实现 |
-| S2 | 只读能力元数据与历史 | 线 1；线 2 用于 recall | [ADR §3.2](lifecycle-learning-adr.md) | 规划中，PR02A/B |
+| S2 | 只读能力元数据与历史 | 线 1；线 2 用于 recall | [ADR §3.2](lifecycle-learning-adr.md)；recall 注释见[第 5B 节](#5b-s2-recall-注释pr02b071) | 投影已在 PR02A 实现；recall 连接与注释在 PR02B |
 | S3 | 区分校准、执行流与声明性残留 | 线 1（ADR） | [ADR §3.2](lifecycle-learning-adr.md) | 守卫 fixture 规划中，PR02A/B |
 | S4 | 受治理的执行结果 | 线 1 | [ADR §3.2](lifecycle-learning-adr.md) | 规划中，PR03A/B |
 | S5 | 治理事件链只读投影 | 线 1 定义语义；线 2 读取 | [ADR §3.2](lifecycle-learning-adr.md) | 仅设计；Stage B |
@@ -45,6 +45,7 @@ S7 和 S8 是载荷契约，不是新的资产类别。不新增观察、偏好�
 | 固定 Horn 规则 | `fixed-horn-v0.1` | `src/runtime/learning-contracts.ts` |
 | 分类器 | `observation-classifier-contract-v0.1` | 仅为 fixture 标签。目前没有分类器；PR03B 必须记录经批准的版本。 |
 | 学习契约 | `0.5.1` | `src/runtime/learning-contracts.ts` |
+| Recall 注释 | `s2-recall-annotations-v0.6.0` | `src/api/memory-recall.ts`（`PROCEDURAL_RECALL_ANNOTATION_VERSION`） |
 
 ## 2. S6：受控摄取
 
@@ -214,6 +215,71 @@ S7 和 S8 保留组合执行证据，但不新增 Chain 资产、Planner 候选�
 
 FLOW-01–08 的权威场景见[程序性 Options 测试计划](../devNotes/stage-a/procedural-options-tests.md)。这些是规划场景，不是当前通过证据。
 
+## 5B. S2 recall 注释（PR02B，0.7.1）
+
+Recall 读取 S2 投影，不拥有生命周期状态。`bridge_recall` 新增一个可选的增量参数 `include_procedural`。宿主工具数量和 Recall 策略版本（`keyword-recall-v2`）不变；不传该参数时 recall ID 也不变。
+
+**实时连接。** `include_procedural=true` 时，每次 recall 都当场调用 `listActiveCapabilityMetadata()` 并读取 Model。Recall 不写入任何状态副本、缓存表或影子行。只有注册时 `evidence_spec.namespace` 与请求命名空间相同的能力才会返回；缺少命名空间视为超出范围。
+
+**重放。** 同一会话、消息和查询的重复 recall 返回已存储的响应，但其中的能力条目会先与实时投影核对。已撤销、休眠或被取代的发布会从重放结果中删除；新发布的能力不会追加到旧消息中。
+
+**记录类别。** 每个条目都带有 `record_class`：
+
+| 条目 | `record_class` |
+|---|---|
+| Markdown 片段 | `document_projection` |
+| 状态为 `in` 的事实 | `active_declarative` |
+| 状态为 `contested` 的事实 | `contested_declarative` |
+| 其他状态的事实，仅在 `allow_history` 时 | `historical_declarative` |
+| 已发布能力（已结算的 Option 和 Model，且有生效的 active release） | `released_procedural` |
+
+没有候选类别。Recall 从不投影程序性或陈述性候选，因此被观察到或经提示批准的候选不会显示为生效记忆或能力。`allow_history` 不会扩大程序性 recall 的范围；已撤销和休眠的历史通过 `listCapabilityHistory` 读取。
+
+**`meta` 层事实不是陈述性记忆。** 生命周期、结算、事件和冲突记录行（`layer: "meta"`）不参与事实 recall，`allow_history` 时也一样（S3、LIFE-07、LIFE-13）。
+
+**能力注释。** `capability` 条目带有一个 `procedural` 对象，字段恰好如下：
+
+| 字段 | 含义 |
+|---|---|
+| `annotation_version` | `s2-recall-annotations-v0.6.0` |
+| `capability_key`、`option_id`、`model_id`、`lin_version` | 已发布的身份和确切版本 |
+| `fulfillment`、`pi_type`、`pi_ref`、`policy_id`、`policy_version`、`package_hash`、`declared_effects` | 履行方式；只给哈希，不给正文 |
+| `asset_status`、`release_ref` | 当前资产状态和 active release 事实 ID |
+| `eligibility` | `basis: "settled_active_release"`、`release_ref`、`settlement_ref`：说明该版本当前为何可被 recall |
+| `evaluation` | 来自受信 `capability_settle` 记录的 `settlement_ref`、`learning_run_id`、`candidate_version`、`evaluation_episode_id`、`evaluation_event_id`。不投影仲裁者。 |
+| `merge_lineage` | 合并后的轨迹策略：排序后的 `parent_policies`（`policy_id`、`policy_version`）、`material_changes`、`requires_reevaluation`。否则为 `null`。 |
+| `approval` | `approval_kind`（`operator` 或 `policy_auto`）、`approval_ref`、`standing_policy_id`、`standing_policy_version`。仅为引用。 |
+| `lineage` | `parent_option_id`、`parent_version`、`origin_event_id` |
+| `source_links` | `candidate_id`、`source_kind`、`source_ref`、`source_episode_ids`，以及候选行中来源的 `evidence_mode`。仅为来源；原生评估不会改写来源证据模式。合并的 `merge:` 标记属于血缘，不作为来源片段列出。 |
+| `justification_refs` | Model 的 J 记录。与来源链接和 `release_ref` 分开。 |
+| `execution_authority` | 始终为 `"none"`。看到能力从不意味着有权执行它。 |
+
+注释中从不包含实现或包正文、schema、授权或常设策略正文、预算、批准者或主体身份、校准测量值或原始来源载荷。`recall-annotations.json` 列出测试检查的禁止字段名和字符串。
+
+**陈述性血缘。** 事实条目带有 `declarative` 对象，片段条目带有 `document` 对象。来源链接、J 和 ≺ 分别放在不同字段：
+
+| 对象 | 字段 | 含义 |
+|---|---|---|
+| `declarative` | `source_links` | 来自 `memory_source_links` 的证据反向链接：`link_ref`、`relation`（`source`、`support`、`contradict`）、`chunk_version_id`、`document_id`、`memory_uri`、`document_status`。只包含文档位于所请求命名空间的片段。 |
+| `declarative` | `justification` | J：该事实的 `premise_ids` 和 `rule_id` |
+| `declarative` | `revision_chain` | ≺：该事实的撤回/恢复修订事件（`revision_ref`、`action`、`root_ref`、`at`），按时间从旧到新。不包含执行者身份。 |
+| `document` | `revision_chain` | ≺：文档的 `supersedes` 链，从旧到新，限于同一命名空间 |
+| `document` | `fact_backlinks` | 引用该片段版本的事实（`link_ref`、`fact_id`、`relation`） |
+
+来源/修订链查询，全部按命名空间限定且只读：`getDocumentRevisionChain(documentId, namespace)`、`getFactLineage(factId, namespace)`（对 `meta` 行返回 `null`）和 `listChunkFactBacklinks(chunkVersionId, namespace)`。它们从 `src/api/memory-recall.ts` 导出；并在 `src/memory/mnesticClient.ts` 中新增了线 2 客户端方法 `listMemorySourceLinks()`。
+
+**推迟：依赖尚不存在的工作。** #4 的以下部分在其他工作包合并前无法实现或测试。需由审阅者确认这些推迟。
+
+| #4 中的事项 | 推迟原因 | 预期负责方 |
+|---|---|---|
+| 区分 FactCandidate 的 fixture | 尚无 FactCandidate 类型或 S6 摄取 | PR03B / PR04B |
+| 隐藏审计候选与执行者可见程序的区分 | 预测式扇出审计尚未实现 | PR04A，之后由 Recall 跟进 |
+| 程序性的 `dormant`、`verified`、`contested` 状态 | 目前没有代码设置这些状态；撤销产生的是 `revoked` | 线 1 生命周期，之后由 Recall 跟进 |
+| 结算记录之外的审计、verdict 和传播血缘 | 除 `capability_settle` 和降级索引外，没有持久化的审计/verdict 行 | PR04A / PR04B |
+| `memory_why` 导出 | Stage B 接口 | Stage B |
+
+Recall 只显示当前已发布的版本，因此被降级或撤销的能力是缺席，而不是带注释出现；其原因保留在 `listCapabilityHistory` 中。
+
 ## 6. Fixture 与测试
 
 所有 fixture 均为合成数据，位于 `tests/fixtures/stage-a/`。
@@ -233,6 +299,7 @@ FLOW-01–08 的权威场景见[程序性 Options 测试计划](../devNotes/stag
 | 传播与规则 | `propagation`、`invalid-rule` | HORN-00 |
 | 检索 | `retrieval-paraphrases` | RET-01/02 的结构过滤 |
 | 委托授权 | `delegated-authority` | DEL-01、DEL-03 |
+| Recall 注释 | `recall-annotations` | LIFE-05、LIFE-06、LIFE-12–20 和 DEL-02 的 recall 侧（`operator` 与 `policy_auto`；`implementation` 与 `natural_language`；策略合并；负面用例）；陈述性来源/修订链血缘与查询；S2 历史 fixture。见 `tests/procedural-recall.test.ts` |
 
 审计、合并、传播和检索 fixture 为 PR03 和 PR04 定义预期结果。其测试只检查数据自身一致并能通过 PR01A 校验器，并不证明 fan-out、合并、传播或检索已经可用。
 
@@ -266,6 +333,23 @@ pnpm build && pnpm test
 | 7 | 针对 `fcce671` 的后续审阅：新增 REV-05–07；94 项专项测试中有 3 项失败（敏感的 `source_event_id`/`principal_id`/`influenced_by_fact_ids` 被接受；缺少 `observation_kind` 时跳过观察检查；其他形态的已接受载荷未被扫描） | 审阅发现的缺陷 | 在 0.6.4 中修复 |
 | 8 | `tsc --noEmit` 无错误；专项 94/94；完整套件 40 个文件 / 238 项测试通过（2026-12-23，Windows，Node 24.11.1） | — | 未更改任何现有预期 |
 
+PR02B 迭代（`tests/procedural-recall.test.ts`）：
+
+| 迭代 | 结果 | 分类 | 处理 |
+|---|---|---|---|
+| P1 | 首次专项运行：3 项中 2 项通过；血缘测试对同一个 key 返回了 2 个能力 | Fixture 错误：关键词 recall 是部分匹配，另一个测试中含 "note" 的能力也得了分 | 把断言限定在各测试自己的能力 key 和 Option ID；S2 行为不变 |
+| P2 | 新增隔离 RocksDB 重启测试；专项 4/4 通过 | — | — |
+| P3 | 用 `main` 上未修改的 `memory-recall.ts` 运行同样 4 项：4 项全部失败（没有返回能力条目） | 预期失败 | 证明测试依赖第 5B 节 |
+| P4 | 防护检查：关闭 `meta` 层过滤后 LIFE-13 失败，出现被标为 `active_declarative` 的 `gov_release_*` 事实；关闭重放核对后两项 LIFE-05 测试失败，重放返回了已撤销的能力 | 证明测试能发现这两个缺陷 | 已恢复防护 |
+| P5 | `pnpm build` 无错误；完整套件首次运行 258/259（MIG-03 失败）；MIG-03 单独运行时在有无本改动的情况下都通过；第二次完整运行 43 个文件 / 259 项测试通过（2026-12-28，Windows） | 偶发，与 recall 无关 | 未更改任何预期；已报告给审阅者 |
+| P6 | 新增 recall 测试：`policy_auto` 发布（DEL-02）、`natural_language` 发布（LIFE-16/17）和限定范围的降级（LIFE-19/20）；在 fixture 中补充常设策略正文、策略引擎执行者和 NL 策略正文的禁止字段名与字符串。专项 7/7 首次运行即通过 | — | 无需修改实现 |
+| P7 | 由于新测试一次通过，依次在 `memory-recall.ts` 中植入四个缺陷：NL 履行被报告为 `implementation`（NL 测试失败）；`policy_auto` 被报告为 `operator`（DEL-02 测试失败）；批准者和预算被复制进注释（4 项测试失败，包括全部三项新测试）；用按命名空间缓存的能力列表代替实时读取（7 项全部失败） | 证明测试能发现每个缺陷 | 文件已逐字节恢复 |
+| P8 | `pnpm build` 无错误；完整套件 43 个文件 / 262 项测试通过（2026-12-28，Windows） | — | — |
+| P9 | 新增陈述性血缘、能力的 `eligibility`/`evaluation`/`merge_lineage`/来源 `evidence_mode`、三个链查询，以及以下测试：包管理器修订场景、已发布的策略合并、负面用例（仅提示、部分混合、哈希不匹配、仅 sidecar、被拒绝）和 S2 历史。首次运行 9/10：合并提案报告 `material_changes: ["trajectory_scope"]` | Fixture 行为，不是缺陷：每个包的 `trajectory_scope.proximity` 列出各自的片段，构成实质变更 | 保留该场景并断言真实结果，包括原生重新评估前的 `requires_reevaluation: true` |
+| P10 | 检查合并后的能力时发现 `source_episode_ids` 中包含合并标记 `merge:pol_a@0.1.0+pol_b@0.1.0`，因为注册会把轨迹候选的 `source_ref` 加入来源片段 | 认识更新：该标记是合并血缘，不是观察到的片段 | Recall 从 `source_episode_ids` 中过滤 `merge:` 条目（它们出现在 `merge_lineage` 中）；测试断言确切的片段列表。已作为待决事项报告给线 1 |
+| P11 | 依次植入七个缺陷：没有事实反向链接、修订条目含执行者、没有评估引用、没有合并血缘、修订链未向后追溯、反向链接忽略命名空间、合并标记被列为片段。每个都使对应测试失败 | 证明测试能发现每个缺陷 | 文件已逐字节恢复 |
+| P12 | `pnpm build` 无错误；专项 10/10。完整套件：五次运行中三次 265/265；其余两次 MIG-01/MIG-03 因 `EBUSY … stage-a-migration-test-*/data/LOCK` 失败。在干净的 `main` 上三次完整运行全部出现同样失败（2026-12-28，Windows） | PR01A 迁移测试自身 RocksDB 清理的既有环境问题，与 recall 无关 | 未更改任何预期；已报告给审阅者 |
+
 ### 审阅记录
 
 | PR | 合并 SHA | 作者证据 | 独立复现 | 决定 | 合并后结果 |
@@ -284,9 +368,23 @@ PR01B 待决事项：
 
 推迟到 PR03B：效果谓词所用的规范化证据字段注册表。
 
+PR02B（#4）待决事项：
+
+- 测试文件归属：`devNotes/stage-a/README.md` 把 `tests/procedural-recall.test.ts` 列在线 1 下，而 PR02B issue 把它分给线 2。需由审阅者统一归属表。
+- `include_procedural` 在 `src/api/bridge-contracts.ts` 中给 `bridge_recall` 增加了一个可选参数，该文件没有明确归属。改动是增量的，但属于公共工具参数变更，需要审阅者批准。
+- 第 5B 节的重放语义（核对已存储的能力条目，不追加新条目）需要审阅者确认。
+- 把所有 `layer: "meta"` 事实排除出陈述性 recall，范围比仅排除生命周期事实更广。需由审阅者确认没有宿主依赖 recall `meta` 行。
+- 合并父策略只保存在确定性的候选 `source_ref`（`merge:<policy>@<version>+…`）中，由 Recall 解析。在已注册的 Model 上保存结构化的 `parent_policy_refs` 字段会更稳妥；这属于线 1 的改动。
+- 注册会把轨迹候选的 `source_ref` 加入 `source_episode_ids`，因此合并后的 Model 把 `merge:` 标记列为来源片段。Recall 已过滤；需由线 1 确认结算的来源片段检查是否也应忽略它。
+- `src/memory/mnesticClient.ts` 新增 `listMemorySourceLinks()`。它是投影读取，归属表把它分给线 2，但该文件是共享文件。
+- MIG-01/MIG-03 在 Windows 上偶发失败，原因是迁移测试自身 RocksDB `LOCK` 文件的 `EBUSY`，在干净的 `main` 上同样出现。该测试归线 1。
+- 第 5B 节中的推迟事项需要审阅者确认。
+
 PR01B 不提供：连接器、分类器、摄取、存储、提示、学习决策或能力认证。
 
 ## 变更日志
+
+- **0.7.1（2026-12-28，PR02B #4）：** 新增第 5B 节：`bridge_recall(include_procedural)` 带命名空间限定的 S2 实时连接、每个 recall 条目的 `record_class`、只含元数据的能力注释（来源链接与 J 引用分开，`execution_authority: "none"`）、能力条目的重放核对，以及把 `layer: "meta"` 事实排除出陈述性 recall。新增能力的 `eligibility`、`evaluation`、`merge_lineage`、`policy_id` 和来源 `evidence_mode`；事实与片段条目上的陈述性 `source_links`/J/≺ 血缘；`getDocumentRevisionChain`、`getFactLineage` 和 `listChunkFactBacklinks`；以及推迟事项表。新增 `recall-annotations.json` 和 `tests/procedural-recall.test.ts`，覆盖 operator 与 `policy_auto` 批准、实现型与自然语言履行、版本与合并血缘、限定范围的降级、负面用例、S2 历史、包管理器修订场景以及隔离 RocksDB 重启。PR02B 测试迭代 P1–P12。等待资深审阅；不构成验收声明。
 
 - **0.7.0（2026-12-24）：** 新增 S7/S8 Option flow 与动态 Planner 执行证据、嵌套 STOMP 血缘、OptionExecutor pending/resume 语义、通用 Scheduler 边界、父子独立 verdict、固定流程零 LLM 计量和 FLOW-01–08 引用。Schema 14 与候选组件保持不变。仅为规划，不构成实现或验收声明。
 

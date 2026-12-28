@@ -1,0 +1,118 @@
+{
+  "fixture_id": "recall-annotations",
+  "description": "Synthetic. PR02B S2 recall/lineage annotation boundaries. Consumed by tests/procedural-recall.test.ts; the lifecycle rows themselves are created through the governed PR02A APIs, never written directly.",
+  "spec_version": "0.6.0",
+  "annotation_version": "s2-recall-annotations-v0.6.0",
+  "namespaces": {
+    "in_scope": "stage-a-recall",
+    "out_of_scope": "stage-a-recall-other"
+  },
+  "record_classes": {
+    "markdown_chunk": "document_projection",
+    "fact_in": "active_declarative",
+    "fact_contested": "contested_declarative",
+    "fact_history": "historical_declarative",
+    "released_capability": "released_procedural"
+  },
+  "never_recalled": [
+    "proposed_candidate",
+    "approved_unregistered_candidate",
+    "registered_probation_asset",
+    "revoked_asset",
+    "superseded_release",
+    "out_of_scope_namespace_asset",
+    "lifecycle_meta_fact",
+    "prompt_only_approved_candidate",
+    "partial_mixed_reconcile_required_candidate",
+    "package_hash_mismatch_candidate",
+    "sidecar_only_evaluation",
+    "rejected_verification",
+    "unreleased_merge_candidate"
+  ],
+  "required_procedural_annotation_keys": [
+    "annotation_version",
+    "capability_key",
+    "option_id",
+    "model_id",
+    "lin_version",
+    "fulfillment",
+    "pi_type",
+    "pi_ref",
+    "policy_id",
+    "policy_version",
+    "package_hash",
+    "declared_effects",
+    "asset_status",
+    "release_ref",
+    "eligibility",
+    "evaluation",
+    "merge_lineage",
+    "approval",
+    "lineage",
+    "source_links",
+    "justification_refs",
+    "execution_authority"
+  ],
+  "forbidden_projection_keys": [
+    "mandate",
+    "mandate_json",
+    "scope",
+    "budget",
+    "approved_budget",
+    "approved_actor_ref",
+    "actor_ref",
+    "source_actor",
+    "principal_id",
+    "input_schema",
+    "beta_output_schema",
+    "i_preconditions",
+    "calibration_history",
+    "raw_payload",
+    "implementation",
+    "policy_body",
+    "instructions",
+    "issuer_ref",
+    "permitted_transitions",
+    "expires_at",
+    "revoked_at",
+    "allowed_effects",
+    "policy_text",
+    "trajectory_scope",
+    "compatible_actions",
+    "expected_effects",
+    "failure_evidence"
+  ],
+  "forbidden_projection_strings": [
+    "readFileSync",
+    "readDeclaredNoteValue",
+    "Read-Only Note Skill Fixture",
+    "entrypoint: read-note.mjs",
+    "operator://",
+    "execution_authority\":\"granted",
+    "host://",
+    "Ask the user to confirm"
+  ],
+  "covered_approval_kinds": [
+    "operator",
+    "policy_auto"
+  ],
+  "covered_fulfillments": [
+    "implementation",
+    "natural_language"
+  ],
+  "required_declarative_lineage_keys": [
+    "annotation_version",
+    "fact_id",
+    "source_links",
+    "justification",
+    "revision_chain"
+  ],
+  "required_document_lineage_keys": [
+    "annotation_version",
+    "document_id",
+    "chunk_version_id",
+    "document_status",
+    "revision_chain",
+    "fact_backlinks"
+  ]
+}
